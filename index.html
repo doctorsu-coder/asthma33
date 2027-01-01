@@ -1,0 +1,4185 @@
+<!DOCTYPE html>
+<html lang="zh-TW" data-theme="skyblue">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+    <title>氣喘紀錄表 & ACT 氣喘控制測驗</title>
+    <!-- PWA & 手機桌面捷徑 Meta 設定 -->
+    <meta name="theme-color" content="#015386">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="氣喘紀錄">
+    <meta name="mobile-web-app-capable" content="yes">
+    <!-- 動態產生高解析度滿版不裁切且右下角留空之氣喘小圖 (SVG/Canvas Data URL) 與 Manifest -->
+    <link id="favicon-link" rel="icon" type="image/svg+xml" href="">
+    <link id="apple-touch-icon-link" rel="apple-touch-icon" href="">
+    <link id="manifest-link" rel="manifest" href="">
+    <!-- 引入 html2canvas 用於匯出高解析度截圖 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root {
+            /* 字體縮放倍率：1 = 標準、1.15 = 大字、1.3 = 特大 */
+            --font-scale: 1;
+
+            /* 預設主題：1. 晴空亮藍 (高對比深藍主色 + 清晰層次) */
+            --bg-canvas: #D8E8F8;
+            --bg-paper: #FFFFFF;
+            --bg-toolbar: #F0F6FC;
+            --bg-header: #C8E0F7;
+            --bg-sub: #E8F2FC;
+            --bg-selected: #CBE3FA;
+
+            --border-line: #1E568A;
+            --border-soft: #7BAAD4;
+
+            --text-primary: #060E1C;
+            --text-secondary: #122B4A;
+            --text-muted: #2B486B;
+
+            --accent-main: #015386;
+            --accent-hover: #003A5F;
+            --accent-soft: #C6E2F9;
+
+            --warm-bg: #FFF0DB;
+            --warm-border: #C2410C;
+            --warm-text: #7C2D12;
+
+            /* 臨床狀態燈號語意色（WCAG AAA 級高對比） */
+            --status-good-bg: #D1FAE5;
+            --status-good-border: #047857;
+            --status-good-text: #064E3B;
+
+            --status-mid-bg: #FEF3C7;
+            --status-mid-border: #B45309;
+            --status-mid-text: #78350F;
+
+            --status-low-bg: #FEE2E2;
+            --status-low-border: #B91C1C;
+            --status-low-text: #7F1D1D;
+
+            --shadow-card: 0 4px 14px rgba(1, 83, 134, 0.10);
+        }
+
+        /* 主題 2：活力暖橘（高對比溫潤橘杏底色） */
+        :root[data-theme="apricot"] {
+            --bg-canvas: #F9E2CD;
+            --bg-paper: #FFFFFF;
+            --bg-toolbar: #FFF6ED;
+            --bg-header: #FAD1AC;
+            --bg-sub: #FFF0E0;
+            --bg-selected: #FBD6B6;
+
+            --border-line: #9A410E;
+            --border-soft: #D68D58;
+
+            --text-primary: #140802;
+            --text-secondary: #3B1A07;
+            --text-muted: #5E2E11;
+
+            --accent-main: #9A3412;
+            --accent-hover: #7C2D12;
+            --accent-soft: #FCDAB8;
+
+            --warm-bg: #DCF0FC;
+            --warm-border: #0369A1;
+            --warm-text: #0C4A6E;
+        }
+
+        /* 主題 3：亮彩靛紫（高對比清亮薰衣草紫底色） */
+        :root[data-theme="lavender"] {
+            --bg-canvas: #DDE0F8;
+            --bg-paper: #FFFFFF;
+            --bg-toolbar: #F3F4FE;
+            --bg-header: #CCD2FA;
+            --bg-sub: #E8EBFC;
+            --bg-selected: #D2D7FA;
+
+            --border-line: #3730A3;
+            --border-soft: #8892D6;
+
+            --text-primary: #090C21;
+            --text-secondary: #1E2759;
+            --text-muted: #354182;
+
+            --accent-main: #3730A3;
+            --accent-hover: #25206E;
+            --accent-soft: #D0D6FC;
+
+            --warm-bg: #FFF0DB;
+            --warm-border: #C2410C;
+            --warm-text: #7C2D12;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", "微軟正黑體", sans-serif;
+            font-weight: 700;
+            font-size: calc(14px * var(--font-scale));
+            line-height: 1.4;
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-variant-numeric: tabular-nums;
+            overflow-x: hidden;
+        }
+
+        /* 手機開啟數字鍵盤時預留底部安全空間，避免欄位被鍵盤遮住 */
+        body.numpad-open {
+            padding-bottom: 330px;
+        }
+
+        /* =========================================================
+           氣喘啟動動畫畫面 (Splash Screen, 約 4 秒後進入主頁)
+           採用新設計滿版不裁切且右下角留白之氣喘紀錄小圖
+           ========================================================= */
+        #splash-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            background: radial-gradient(circle at 50% 38%, #0284C7 0%, #015386 52%, #072A47 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #FFFFFF;
+            text-align: center;
+            padding: 24px max(24px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom)) 24px;
+            opacity: 1;
+            visibility: visible;
+            transition: opacity 0.55s ease, visibility 0.55s ease;
+        }
+
+        #splash-screen.splash-hide {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        .splash-icon-wrap {
+            width: 174px;
+            height: 174px;
+            border-radius: 38px;
+            background: linear-gradient(135deg, #072A47 0%, #015386 50%, #0284C7 100%);
+            border: 3.5px solid rgba(255, 255, 255, 0.78);
+            box-shadow: 0 22px 48px rgba(4, 15, 32, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 12px 12px 6px; /* 右下角安全留空 */
+            margin-bottom: 26px;
+            position: relative;
+            animation: splashFloat 2.4s ease-in-out infinite;
+            overflow: visible;
+        }
+
+        .splash-ring {
+            position: absolute;
+            inset: -14px;
+            border-radius: 46px;
+            border: 3px solid rgba(186, 230, 253, 0.85);
+            animation: splashPulse 2.2s ease-out infinite;
+            pointer-events: none;
+        }
+
+        .splash-ring.ring-delay {
+            inset: -24px;
+            border-radius: 54px;
+            border-width: 2px;
+            border-color: rgba(125, 211, 252, 0.55);
+            animation-delay: 0.7s;
+        }
+
+        .splash-icon-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain; /* 滿版不裁切 */
+            border-radius: 28px;
+            animation: splashBreathe 2.2s ease-in-out infinite;
+            transform-origin: center;
+            filter: drop-shadow(0 6px 12px rgba(4, 15, 32, 0.28));
+            display: block;
+        }
+
+        .splash-title {
+            font-size: 32px;
+            font-weight: 800;
+            letter-spacing: 4px;
+            margin: 0 0 10px 0;
+            color: #FFFFFF;
+            text-shadow: 0 3px 14px rgba(4, 15, 32, 0.42);
+        }
+
+        .splash-subtitle {
+            font-size: 16px;
+            font-weight: 700;
+            color: #E0F2FE;
+            letter-spacing: 1.2px;
+            margin: 0 0 28px 0;
+            text-shadow: 0 2px 8px rgba(4, 15, 32, 0.3);
+        }
+
+        .splash-progress-wrap {
+            width: 240px;
+            height: 10px;
+            border-radius: 999px;
+            background: rgba(4, 15, 32, 0.38);
+            border: 1.5px solid rgba(255, 255, 255, 0.55);
+            overflow: hidden;
+            margin-bottom: 14px;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+
+        .splash-progress-bar {
+            height: 100%;
+            width: 0%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #BAE6FD 0%, #FFFFFF 60%, #7DD3FC 100%);
+            box-shadow: 0 0 12px rgba(255, 255, 255, 0.75);
+            animation: splashLoad 4s linear forwards;
+        }
+
+        .splash-status {
+            font-size: 14.5px;
+            font-weight: 700;
+            color: #F0F9FF;
+            letter-spacing: 0.8px;
+            background: rgba(4, 15, 32, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            padding: 6px 16px;
+            border-radius: 999px;
+        }
+
+        @keyframes splashBreathe {
+            0%, 100% { transform: scale(0.95); }
+            50% { transform: scale(1.04); }
+        }
+
+        @keyframes splashFloat {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-7px); }
+        }
+
+        @keyframes splashPulse {
+            0% { transform: scale(0.94); opacity: 0.9; }
+            100% { transform: scale(1.22); opacity: 0; }
+        }
+
+        @keyframes splashLoad {
+            from { width: 0%; }
+            to { width: 100%; }
+        }
+
+        /* =========================================================
+           頂部工具列：主次分明、附圖示與安全觸控間距
+           ========================================================= */
+        .top-toolbar {
+            width: 100%;
+            background-color: var(--bg-toolbar);
+            border-bottom: 2px solid var(--border-soft);
+            padding: 8px 12px;
+            padding-top: max(8px, env(safe-area-inset-top));
+            padding-left: max(12px, env(safe-area-inset-left));
+            padding-right: max(12px, env(safe-area-inset-right));
+            display: flex;
+            flex-wrap: nowrap;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 3px 12px rgba(6, 14, 28, 0.08);
+        }
+
+        .tool-btn {
+            font-family: inherit;
+            font-weight: 700;
+            font-size: 13.5px;
+            line-height: 1;
+            min-height: 40px;
+            padding: 8px 12px;
+            border: 1.5px solid var(--border-soft);
+            border-radius: 9px;
+            background-color: var(--bg-paper);
+            color: var(--text-primary);
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+            flex-shrink: 0;
+            touch-action: manipulation;
+            box-shadow: 0 1px 2px rgba(6, 14, 28, 0.06);
+        }
+
+        .tool-btn svg {
+            width: 15px;
+            height: 15px;
+            stroke: currentColor;
+            stroke-width: 2.3;
+            fill: none;
+            flex-shrink: 0;
+        }
+
+        .tool-btn:hover {
+            background-color: var(--bg-header);
+            border-color: var(--accent-main);
+            color: var(--accent-main);
+        }
+
+        .tool-btn:active {
+            background-color: var(--accent-soft);
+            border-color: var(--accent-main);
+            transform: scale(0.97);
+        }
+
+        .tool-btn.btn-primary {
+            background-color: var(--accent-main);
+            border-color: var(--accent-main);
+            color: #FFFFFF;
+            box-shadow: 0 2px 6px rgba(1, 83, 134, 0.30);
+            padding: 8px 15px;
+        }
+
+        .tool-btn.btn-primary:hover {
+            background-color: var(--accent-hover);
+            color: #FFFFFF;
+        }
+
+        .tool-btn.btn-primary:active {
+            background-color: var(--accent-hover);
+        }
+
+        .theme-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            margin-right: 4px;
+            display: inline-block;
+            border: 1.5px solid rgba(6, 14, 28, 0.35);
+            flex-shrink: 0;
+        }
+        .dot-skyblue  { background-color: #015386; }
+        .dot-apricot  { background-color: #9A3412; }
+        .dot-lavender { background-color: #3730A3; }
+
+        /* =========================================================
+           主表單紙張容器（右下角預留安全距離，避免遮擋）
+           ========================================================= */
+        .page-container {
+            width: 100%;
+            max-width: 210mm;
+            background-color: var(--bg-paper);
+            margin: 14px auto 28px auto;
+            padding: 13mm 12mm calc(14mm + env(safe-area-inset-bottom)) 12mm;
+            box-shadow: 0 6px 24px rgba(6, 14, 28, 0.08);
+            border: 1.5px solid var(--border-line);
+            border-radius: 12px;
+        }
+
+        .doc-header-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 16px;
+            padding-bottom: 10px;
+            border-bottom: 2.5px solid var(--accent-main);
+        }
+
+        .doc-title {
+            text-align: center;
+            font-size: calc(23px * var(--font-scale));
+            font-weight: 800;
+            line-height: 1.3;
+            margin: 0;
+            color: var(--text-primary);
+            letter-spacing: 3px;
+        }
+
+        .doc-subtitle {
+            font-size: calc(12.5px * var(--font-scale));
+            color: var(--text-muted);
+            margin-top: 3px;
+            letter-spacing: 0.5px;
+        }
+
+        /* 區塊標題橫幅（含步驟編號徽章） */
+        .section-banner {
+            background-color: var(--bg-header);
+            color: var(--text-primary);
+            padding: 8px 12px;
+            border: 1.5px solid var(--border-line);
+            border-bottom: none;
+            border-radius: 9px 9px 0 0;
+            text-align: left;
+            font-family: inherit;
+            font-weight: 800;
+            font-size: calc(15px * var(--font-scale));
+            line-height: 1.35;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .step-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background-color: var(--accent-main);
+            color: #FFFFFF;
+            font-size: calc(12px * var(--font-scale));
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+            letter-spacing: 0.5px;
+            flex-shrink: 0;
+        }
+
+        /* =========================================================
+           區塊一：基本資料表格與高辨識度輸入元件
+           ========================================================= */
+        table.form-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 18px;
+            table-layout: fixed;
+            border: 1.5px solid var(--border-line);
+            background-color: var(--bg-paper);
+            box-shadow: var(--shadow-card);
+        }
+
+        table.basic-info-table {
+            border-radius: 0 0 9px 9px;
+            overflow: hidden;
+            background-color: var(--bg-paper);
+            border: 1.5px solid var(--border-line);
+            box-shadow: var(--shadow-card);
+        }
+
+        table.form-table th,
+        table.form-table td {
+            border: 1px solid var(--border-soft);
+            padding: 8px 10px;
+            text-align: left;
+            vertical-align: middle;
+            font-family: inherit;
+            font-weight: 700;
+            font-size: calc(14px * var(--font-scale));
+            line-height: 1.35;
+            word-break: break-word;
+        }
+
+        table.form-table td.th-label {
+            background-color: var(--bg-paper);
+            color: var(--text-secondary);
+            font-weight: 800;
+        }
+
+        .input-unit-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            width: 100%;
+        }
+
+        .unit-tag {
+            font-size: calc(13px * var(--font-scale));
+            color: var(--text-muted);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .field-input,
+        .field-select,
+        .numpad-trigger {
+            width: 100%;
+            font-family: inherit;
+            font-weight: 700;
+            font-size: calc(14.5px * var(--font-scale));
+            line-height: 1.3;
+            color: var(--text-primary);
+            background-color: var(--bg-paper);
+            border: 1.5px solid var(--border-soft);
+            border-radius: 8px;
+            padding: 7px 10px;
+            min-height: calc(40px * var(--font-scale));
+            text-align: left;
+            outline: none;
+            display: flex;
+            align-items: center;
+            touch-action: manipulation;
+            transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .field-input::placeholder {
+            color: var(--text-muted);
+            font-weight: 600;
+            opacity: 0.85;
+        }
+
+        .numpad-trigger:empty::before,
+        .pef-paren-input:empty::before {
+            content: attr(data-placeholder);
+            color: var(--text-muted);
+            font-weight: 600;
+            font-size: calc(13.5px * var(--font-scale));
+            opacity: 0.85;
+        }
+
+        .numpad-trigger.is-placeholder {
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .field-input:focus,
+        .field-select:focus,
+        .numpad-trigger:focus,
+        .numpad-trigger:hover {
+            border-color: var(--accent-main);
+            background-color: var(--bg-paper);
+            box-shadow: 0 0 0 2.5px var(--accent-soft);
+        }
+
+        .numpad-trigger {
+            cursor: pointer;
+            user-select: none;
+            justify-content: space-between;
+        }
+
+        .numpad-trigger.active-field {
+            background-color: var(--warm-bg);
+            border: 2px solid var(--warm-border);
+            color: var(--warm-text);
+            box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.22);
+        }
+
+        /* 斜線日期雙層觸發器 */
+        .date-picker-wrapper {
+            position: relative;
+            width: 100%;
+            display: flex;
+            align-items: center;
+        }
+
+        .date-display-box {
+            width: 100%;
+            font-family: inherit;
+            font-weight: 700;
+            font-size: calc(14.5px * var(--font-scale));
+            line-height: 1.3;
+            color: var(--text-primary);
+            background-color: var(--bg-paper);
+            border: 1.5px solid var(--border-soft);
+            border-radius: 8px;
+            padding: 7px 10px;
+            min-height: calc(40px * var(--font-scale));
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .date-picker-wrapper:hover .date-display-box,
+        .date-picker-wrapper:focus-within .date-display-box {
+            border-color: var(--accent-main);
+            box-shadow: 0 0 0 2.5px var(--accent-soft);
+        }
+
+        .date-calendar-icon {
+            width: 16px;
+            height: 16px;
+            stroke: var(--accent-main);
+            stroke-width: 2.3;
+            fill: none;
+            flex-shrink: 0;
+        }
+
+        .date-native-overlay {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+            border: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        .date-native-overlay::-webkit-calendar-picker-indicator {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        /* 性別快速切換膠囊按鈕組 */
+        .gender-pill-group {
+            display: flex;
+            gap: 8px;
+            width: 100%;
+        }
+
+        .gender-pill-btn {
+            flex: 1;
+            min-height: calc(40px * var(--font-scale));
+            border: 1.5px solid var(--border-soft);
+            border-radius: 8px;
+            background-color: var(--bg-paper);
+            color: var(--text-secondary);
+            font-family: inherit;
+            font-weight: 700;
+            font-size: calc(14.5px * var(--font-scale));
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+            transition: all 0.15s ease;
+        }
+
+        .gender-pill-btn.active {
+            background-color: var(--accent-main);
+            border-color: var(--accent-main);
+            color: #FFFFFF;
+            box-shadow: 0 2px 6px rgba(6, 14, 28, 0.18);
+        }
+
+        /* =========================================================
+           區塊二：尖峰呼氣流速 PEF 表格與三欄臨床判讀儀表板
+           ========================================================= */
+        .pef-section-box {
+            border: 1.5px solid var(--border-line);
+            border-radius: 0 0 9px 9px;
+            background-color: var(--bg-paper);
+            margin-bottom: 18px;
+            box-shadow: var(--shadow-card);
+            overflow: hidden;
+        }
+
+        table.pef-list-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 0;
+            background-color: var(--bg-paper);
+        }
+
+        table.pef-list-table td {
+            border-bottom: 1px solid var(--border-soft);
+            padding: 9px 12px;
+            font-family: inherit;
+            font-weight: 700;
+            font-size: calc(14px * var(--font-scale));
+            color: var(--text-primary);
+            vertical-align: middle;
+            transition: background-color 0.18s ease, color 0.18s ease;
+        }
+
+        table.pef-list-table tr.pef-best-row td {
+            background-color: var(--warm-bg);
+            color: var(--warm-text);
+        }
+
+        table.pef-list-table tr.pef-best-row .pef-paren-input {
+            background-color: #FFFFFF;
+            border: 2px solid var(--warm-border);
+            color: var(--warm-text);
+            box-shadow: 0 0 0 2.5px rgba(194, 65, 12, 0.22);
+        }
+
+        .pef-best-badge {
+            display: none;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background-color: var(--warm-border);
+            color: #FFFFFF;
+            font-size: calc(12px * var(--font-scale));
+            font-weight: 800;
+            line-height: 1.2;
+            white-space: nowrap;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+        }
+
+        table.pef-list-table tr.pef-best-row .pef-best-badge {
+            display: inline-flex;
+        }
+
+        .pef-row-flex {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .pef-row-label {
+            white-space: nowrap;
+            min-width: 122px;
+            color: var(--text-primary);
+        }
+
+        .pef-paren-wrap {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex: 1;
+            max-width: 230px;
+        }
+
+        .pef-paren-char {
+            font-size: calc(16px * var(--font-scale));
+            color: var(--text-secondary);
+            font-weight: 800;
+        }
+
+        .pef-paren-input {
+            flex: 1;
+            min-width: 96px;
+            min-height: calc(40px * var(--font-scale));
+            background-color: #FFFFFF;
+            border: 1.5px solid var(--border-soft);
+            border-radius: 8px;
+            padding: 5px 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: calc(15px * var(--font-scale));
+            color: var(--text-primary);
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: all 0.15s ease;
+        }
+
+        .pef-paren-input:hover {
+            border-color: var(--accent-main);
+            box-shadow: 0 0 0 2px var(--accent-soft);
+        }
+
+        .pef-paren-input.active-field {
+            background-color: var(--warm-bg);
+            border: 2px solid var(--warm-border);
+            color: var(--warm-text);
+        }
+
+        .pef-meta-note {
+            font-size: calc(12.5px * var(--font-scale));
+            color: var(--text-muted);
+            margin-left: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .pef-summary-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            padding: 12px;
+            background-color: var(--bg-sub);
+        }
+
+        .pef-stat-card {
+            background-color: #FFFFFF;
+            border: 1.5px solid var(--border-soft);
+            border-radius: 8px;
+            padding: 9px 10px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: all 0.2s ease;
+        }
+
+        .pef-stat-title {
+            font-size: calc(12px * var(--font-scale));
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+        }
+
+        .pef-stat-value-row {
+            display: flex;
+            align-items: baseline;
+            gap: 4px;
+            flex-wrap: wrap;
+        }
+
+        .pef-stat-num {
+            font-size: calc(23px * var(--font-scale));
+            font-weight: 800;
+            color: var(--accent-main);
+            line-height: 1.2;
+        }
+
+        .pef-stat-unit {
+            font-size: calc(12px * var(--font-scale));
+            color: var(--text-muted);
+        }
+
+        .pef-stat-sub {
+            font-size: calc(11.5px * var(--font-scale));
+            color: var(--text-muted);
+            margin-top: 3px;
+            min-height: 16px;
+        }
+
+        .pef-stat-card.zone-good {
+            background-color: var(--status-good-bg);
+            border-color: var(--status-good-border);
+        }
+        .pef-stat-card.zone-good .pef-stat-num,
+        .pef-stat-card.zone-good .pef-stat-sub {
+            color: var(--status-good-text);
+        }
+
+        .pef-stat-card.zone-mid {
+            background-color: var(--status-mid-bg);
+            border-color: var(--status-mid-border);
+        }
+        .pef-stat-card.zone-mid .pef-stat-num,
+        .pef-stat-card.zone-mid .pef-stat-sub {
+            color: var(--status-mid-text);
+        }
+
+        .pef-stat-card.zone-low {
+            background-color: var(--status-low-bg);
+            border-color: var(--status-low-border);
+        }
+        .pef-stat-card.zone-low .pef-stat-num,
+        .pef-stat-card.zone-low .pef-stat-sub {
+            color: var(--status-low-text);
+        }
+
+        .highlight-value {
+            color: var(--accent-main);
+            font-size: calc(16px * var(--font-scale));
+            font-weight: 800;
+        }
+
+        /* =========================================================
+           區塊三：ACT 氣喘控制測驗問卷與三層統計表
+           ========================================================= */
+        .act-wrapper {
+            border: 1.5px solid var(--border-line);
+            border-radius: 0 0 9px 9px;
+            padding: 12px;
+            margin-bottom: 6px;
+            background-color: var(--bg-paper);
+            box-shadow: var(--shadow-card);
+        }
+
+        .act-progress-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 8px 11px;
+            margin-bottom: 12px;
+            border-radius: 8px;
+            background-color: var(--bg-sub);
+            border: 1.5px solid var(--border-soft);
+            font-size: calc(13px * var(--font-scale));
+            font-weight: 800;
+            color: var(--text-secondary);
+        }
+
+        .act-progress-track {
+            flex: 1;
+            height: 8px;
+            border-radius: 999px;
+            background-color: #FFFFFF;
+            border: 1px solid var(--border-soft);
+            overflow: hidden;
+        }
+
+        .act-progress-fill {
+            height: 100%;
+            width: 0%;
+            background-color: var(--accent-main);
+            transition: width 0.25s ease;
+        }
+
+        .act-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        @media (min-width: 720px) {
+            .act-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+            .act-card-full {
+                grid-column: 1 / -1;
+            }
+        }
+
+        table.act-card {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            border: 1.5px solid var(--border-line);
+            border-radius: 8px;
+            overflow: hidden;
+            background-color: var(--bg-paper);
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        table.act-card.unanswered-card {
+            border-color: var(--warm-border);
+            box-shadow: 0 0 0 2px rgba(194, 65, 12, 0.14);
+        }
+
+        table.act-card.unanswered-card th {
+            background-color: var(--warm-bg);
+            border-bottom-color: var(--warm-border);
+        }
+
+        table.act-card.focus-reminder {
+            box-shadow: 0 0 0 3.5px var(--warm-border);
+        }
+
+        table.act-card th {
+            background-color: var(--bg-header);
+            color: var(--text-primary);
+            border-bottom: 1.5px solid var(--border-line);
+            padding: 9px 11px;
+            text-align: left;
+            font-family: inherit;
+            font-weight: 800;
+            font-size: calc(13.5px * var(--font-scale));
+            line-height: 1.4;
+        }
+
+        .q-num-pill {
+            display: inline-block;
+            background-color: var(--accent-main);
+            color: #FFFFFF;
+            font-size: calc(11.5px * var(--font-scale));
+            padding: 1px 6px;
+            border-radius: 4px;
+            margin-right: 5px;
+            vertical-align: 1px;
+        }
+
+        .q-missing-tag {
+            display: inline-block;
+            background-color: var(--warm-border);
+            color: #FFFFFF;
+            font-size: calc(11px * var(--font-scale));
+            padding: 1px 6px;
+            border-radius: 999px;
+            margin-left: 6px;
+            vertical-align: 1px;
+            white-space: nowrap;
+        }
+
+        table.act-card td {
+            background-color: var(--bg-paper);
+            border-top: 1px solid var(--border-soft);
+            padding: 9px 11px;
+            min-height: 44px;
+            text-align: left;
+            vertical-align: middle;
+            font-family: inherit;
+            font-weight: 700;
+            font-size: calc(13.5px * var(--font-scale));
+            line-height: 1.3;
+            cursor: pointer;
+            touch-action: manipulation;
+            transition: background-color 0.12s ease;
+        }
+
+        table.act-card tr:hover td {
+            background-color: var(--bg-sub);
+        }
+
+        table.act-card tr:active td {
+            background-color: var(--accent-soft);
+        }
+
+        table.act-card tr.selected-row td {
+            background-color: var(--bg-selected);
+            color: var(--accent-main);
+            font-weight: 800;
+        }
+
+        .coord-checkbox {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: calc(20px * var(--font-scale));
+            height: calc(20px * var(--font-scale));
+            border: 2px solid var(--accent-main);
+            border-radius: 5px;
+            background-color: #FFFFFF;
+            margin-right: 9px;
+            vertical-align: middle;
+            flex-shrink: 0;
+            transition: all 0.12s ease;
+        }
+
+        .coord-checkbox.checked {
+            background-color: var(--accent-main);
+            border-color: var(--accent-main);
+        }
+
+        .coord-checkbox.checked::after {
+            content: "✓";
+            color: #FFFFFF;
+            font-size: calc(13.5px * var(--font-scale));
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .opt-wrap {
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+        }
+
+        .score-badge {
+            display: inline-block;
+            color: var(--text-secondary);
+            font-size: calc(12.5px * var(--font-scale));
+            background-color: var(--bg-sub);
+            padding: 2px 7px;
+            border-radius: 999px;
+            border: 1px solid var(--border-soft);
+        }
+
+        tr.selected-row .score-badge {
+            color: #FFFFFF;
+            background-color: var(--accent-main);
+            border-color: var(--accent-main);
+        }
+
+        table.act-picture1-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-bottom: 10px;
+            border: 1.5px solid var(--border-line);
+            background-color: var(--bg-paper);
+        }
+
+        table.act-picture1-table th,
+        table.act-picture1-table td {
+            border: 1.5px solid var(--border-line);
+            padding: 8px 4px;
+            text-align: center;
+            vertical-align: middle;
+            font-family: inherit;
+            font-weight: 800;
+            font-size: calc(13.5px * var(--font-scale));
+        }
+
+        table.act-picture1-table tr.p1-header-row td {
+            background-color: var(--bg-header);
+            color: var(--text-primary);
+            letter-spacing: 0.5px;
+        }
+
+        table.act-picture1-table tr.p1-score-row td {
+            height: calc(38px * var(--font-scale));
+            background-color: #FFFFFF;
+            color: var(--accent-main);
+            font-size: calc(14.5px * var(--font-scale));
+        }
+
+        table.act-picture1-table tr.p1-score-row td.unanswered-cell {
+            color: var(--warm-text);
+            font-weight: 700;
+            font-size: calc(12.5px * var(--font-scale));
+            background-color: var(--warm-bg);
+            cursor: pointer;
+        }
+
+        table.act-picture1-table tr.p1-total-row td {
+            text-align: left;
+            padding: 10px 12px;
+            background-color: var(--bg-sub);
+            font-size: calc(15.5px * var(--font-scale));
+        }
+
+        .act-total-flex {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .act-total-left {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .act-reminder-box {
+            display: inline-flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 8px;
+            background-color: var(--warm-bg);
+            border: 1.5px solid var(--warm-border);
+            color: var(--warm-text);
+            font-size: calc(12.5px * var(--font-scale));
+            font-weight: 800;
+        }
+
+        .act-jump-btn {
+            font-family: inherit;
+            font-weight: 800;
+            font-size: calc(12px * var(--font-scale));
+            min-height: 32px;
+            padding: 4px 10px;
+            border-radius: 6px;
+            border: 1px solid var(--warm-border);
+            background-color: #FFFFFF;
+            color: var(--warm-text);
+            cursor: pointer;
+            white-space: nowrap;
+            touch-action: manipulation;
+        }
+
+        .act-jump-btn:hover {
+            background-color: var(--warm-border);
+            color: #FFFFFF;
+        }
+
+        .act-status-pill {
+            display: inline-block;
+            margin-left: 4px;
+            padding: 2px 10px;
+            border-radius: 999px;
+            font-size: calc(13px * var(--font-scale));
+            font-weight: 800;
+            vertical-align: middle;
+        }
+
+        table.act-legend-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-bottom: 0;
+            border: 1.5px solid var(--border-line);
+            box-shadow: none;
+        }
+
+        table.act-legend-table td {
+            border: 1px solid var(--border-soft);
+            padding: 9px 10px;
+            font-size: calc(13px * var(--font-scale));
+        }
+
+        td.status-cell {
+            transition: background-color 0.2s ease, color 0.2s ease;
+            color: var(--text-secondary);
+        }
+        td.status-cell.active-good {
+            background-color: var(--status-good-bg);
+            color: var(--status-good-text);
+            font-weight: 800;
+        }
+        td.status-cell.active-good .coord-checkbox.checked {
+            background-color: var(--status-good-border);
+            border-color: var(--status-good-border);
+        }
+
+        td.status-cell.active-mid {
+            background-color: var(--status-mid-bg);
+            color: var(--status-mid-text);
+            font-weight: 800;
+        }
+        td.status-cell.active-mid .coord-checkbox.checked {
+            background-color: var(--status-mid-border);
+            border-color: var(--status-mid-border);
+        }
+
+        td.status-cell.active-low {
+            background-color: var(--status-low-bg);
+            color: var(--status-low-text);
+            font-weight: 800;
+        }
+        td.status-cell.active-low .coord-checkbox.checked {
+            background-color: var(--status-low-border);
+            border-color: var(--status-low-border);
+        }
+
+        .desktop-only-select {
+            display: block;
+        }
+        .mobile-only-gender {
+            display: none;
+        }
+
+        /* =========================================================
+           平板螢幕（769px ~ 1024px）專屬適中微調
+           ========================================================= */
+        @media (min-width: 769px) and (max-width: 1024px) {
+            body {
+                font-size: calc(13.5px * var(--font-scale));
+            }
+            .page-container {
+                margin: 12px auto 22px auto;
+                padding: 14px 12px;
+                max-width: 96%;
+            }
+            .doc-title {
+                font-size: calc(21px * var(--font-scale));
+            }
+            .section-banner {
+                font-size: calc(14.5px * var(--font-scale));
+                padding: 7px 11px;
+            }
+            table.form-table td,
+            table.pef-list-table td {
+                padding: 8px 9px;
+                font-size: calc(13.5px * var(--font-scale));
+            }
+            .field-input,
+            .field-select,
+            .numpad-trigger,
+            .pef-paren-input,
+            .date-display-box {
+                font-size: calc(14px * var(--font-scale));
+                min-height: calc(36px * var(--font-scale));
+                padding: 5px 9px;
+            }
+            table.act-card th,
+            table.act-card td {
+                font-size: calc(13.5px * var(--font-scale));
+                padding: 8px 9px;
+            }
+        }
+
+        /* =========================================================
+           手機小螢幕專屬響應式佈局（右下角留空安全區）
+           ========================================================= */
+        @media (max-width: 768px) {
+            body {
+                background-color: #FFFFFF;
+                font-size: calc(17px * var(--font-scale));
+                line-height: 1.38;
+                color: var(--text-primary);
+            }
+            .page-container {
+                background-color: #FFFFFF;
+                margin: 0;
+                padding-top: 12px;
+                padding-bottom: calc(34px + env(safe-area-inset-bottom));
+                padding-left: max(10px, env(safe-area-inset-left));
+                padding-right: max(14px, env(safe-area-inset-right));
+                box-shadow: none;
+                border: none;
+                border-radius: 0;
+                max-width: 100%;
+            }
+            .top-toolbar {
+                background-color: #FFFFFF;
+                border-bottom: 1.5px solid var(--border-line);
+                padding-top: max(7px, env(safe-area-inset-top));
+                padding-bottom: 7px;
+                padding-left: max(8px, env(safe-area-inset-left));
+                padding-right: max(8px, env(safe-area-inset-right));
+                gap: 6px;
+                overflow-x: auto;
+                justify-content: flex-start;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: none;
+                -ms-overflow-style: none;
+            }
+            .top-toolbar::-webkit-scrollbar {
+                display: none;
+            }
+            .tool-btn {
+                padding: 7px 11px;
+                font-size: 15px;
+                min-height: 38px;
+                border-radius: 8px;
+                border-width: 1.5px;
+                gap: 4px;
+            }
+            .tool-btn svg {
+                width: 15px;
+                height: 15px;
+            }
+            .doc-title {
+                font-size: calc(24px * var(--font-scale));
+                letter-spacing: 3px;
+            }
+            .doc-subtitle {
+                font-size: calc(14.5px * var(--font-scale));
+                color: var(--text-secondary);
+            }
+            .section-banner {
+                font-size: calc(17px * var(--font-scale));
+                padding: 9px 11px;
+                line-height: 1.3;
+                border-width: 1.5px;
+            }
+            table.form-table,
+            .pef-section-box {
+                margin-bottom: 15px;
+                border-width: 1.5px;
+            }
+
+            table.basic-info-table,
+            table.basic-info-table tbody {
+                display: block;
+                width: 100%;
+                background-color: var(--bg-paper);
+            }
+
+            table.basic-info-table tr {
+                display: contents;
+            }
+
+            table.basic-info-table td {
+                display: inline-flex;
+                align-items: center;
+                min-height: calc(48px * var(--font-scale));
+                padding: 7px 9px;
+                background-color: var(--bg-paper);
+                border: none;
+                border-bottom: 1.5px solid var(--border-soft);
+                vertical-align: middle;
+                font-size: calc(17px * var(--font-scale));
+            }
+
+            table.basic-info-table tbody {
+                display: grid;
+                grid-template-columns: 27% 73%;
+            }
+
+            table.basic-info-table td.th-label {
+                background-color: var(--bg-paper);
+                border-right: 1.5px solid var(--border-soft);
+                justify-content: flex-start;
+                font-size: calc(17px * var(--font-scale));
+                color: var(--text-primary);
+                padding-left: 10px;
+            }
+
+            table.basic-info-table tbody > tr:last-child > td:nth-last-child(1),
+            table.basic-info-table tbody > tr:last-child > td:nth-last-child(2) {
+                border-bottom: none;
+            }
+
+            .field-input,
+            .field-select,
+            .numpad-trigger,
+            .date-display-box {
+                font-size: calc(17.5px * var(--font-scale));
+                padding: 6px 10px;
+                min-height: calc(40px * var(--font-scale));
+                border-width: 1.5px;
+                border-color: var(--border-line);
+                background-color: var(--bg-paper);
+                color: var(--text-primary);
+            }
+
+            .gender-pill-btn {
+                min-height: calc(40px * var(--font-scale));
+                font-size: calc(17.5px * var(--font-scale));
+                border-width: 1.5px;
+                border-color: var(--border-line);
+                background-color: var(--bg-paper);
+                color: var(--text-primary);
+            }
+
+            .desktop-only-select {
+                display: none;
+            }
+            .mobile-only-gender {
+                display: flex;
+            }
+
+            table.pef-list-table td {
+                padding: 9px 10px;
+                font-size: calc(17px * var(--font-scale));
+                border-bottom: 1.5px solid var(--border-soft);
+            }
+            .pef-row-label {
+                min-width: 118px;
+                font-size: calc(17px * var(--font-scale));
+            }
+            .pef-paren-wrap {
+                max-width: none;
+            }
+            .pef-paren-input {
+                min-height: calc(40px * var(--font-scale));
+                padding: 5px 10px;
+                font-size: calc(17.5px * var(--font-scale));
+                border-width: 1.5px;
+                border-color: var(--border-line);
+            }
+
+            .pef-summary-grid {
+                grid-template-columns: 1fr;
+                gap: 8px;
+                padding: 10px;
+                background-color: var(--bg-sub);
+            }
+            .pef-stat-card {
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+                padding: 10px 12px;
+                border-width: 1.5px;
+            }
+            .pef-stat-title {
+                margin-bottom: 0;
+                font-size: calc(16px * var(--font-scale));
+                color: var(--text-primary);
+            }
+            .pef-stat-right-mobile {
+                text-align: right;
+            }
+
+            .act-wrapper {
+                padding: 10px;
+                margin-bottom: 10px;
+                border-width: 1.5px;
+            }
+            .act-progress-bar {
+                font-size: calc(15px * var(--font-scale));
+                padding: 8px 10px;
+                margin-bottom: 11px;
+            }
+            .act-grid {
+                gap: 11px;
+                margin-bottom: 12px;
+            }
+
+            table.act-picture1-table {
+                margin-bottom: 10px;
+                border-width: 1.5px;
+            }
+            table.act-picture1-table tr.p1-header-row td {
+                font-size: calc(15.5px * var(--font-scale));
+                padding: 7px 2px;
+                letter-spacing: 0;
+            }
+            table.act-picture1-table tr.p1-score-row td {
+                font-size: calc(17px * var(--font-scale));
+                height: calc(40px * var(--font-scale));
+                padding: 4px 2px;
+            }
+            table.act-picture1-table tr.p1-total-row td {
+                font-size: calc(17.5px * var(--font-scale));
+                padding: 10px 11px;
+            }
+
+            table.act-legend-table,
+            table.act-legend-table tbody,
+            table.act-legend-table tr,
+            table.act-legend-table td {
+                display: block;
+                width: 100%;
+            }
+            table.act-legend-table {
+                border-width: 1.5px;
+            }
+            table.act-legend-table td {
+                border: none;
+                border-bottom: 1.5px solid var(--border-soft);
+                padding: 9px 11px;
+                font-size: calc(16.5px * var(--font-scale));
+            }
+            table.act-legend-table td:last-child {
+                border-bottom: none;
+            }
+
+            table.act-card {
+                border-width: 1.5px;
+            }
+            table.act-card th {
+                font-size: calc(17px * var(--font-scale));
+                padding: 9px 11px;
+                line-height: 1.38;
+            }
+            table.act-card td {
+                font-size: calc(17px * var(--font-scale));
+                padding: 10px 11px;
+                min-height: 46px;
+                line-height: 1.35;
+                border-top: 1.5px solid var(--border-soft);
+            }
+            .coord-checkbox {
+                width: calc(22px * var(--font-scale));
+                height: calc(22px * var(--font-scale));
+                margin-right: 10px;
+            }
+            .coord-checkbox.checked::after {
+                font-size: calc(16.5px * var(--font-scale));
+            }
+
+            /* 手機全螢幕彈窗化以利單手操作與捲動 */
+            .modal-backdrop {
+                padding: 0;
+                align-items: flex-end;
+            }
+            .modal-card {
+                max-width: 100%;
+                width: 100%;
+                max-height: 90vh;
+                border-radius: 16px 16px 0 0;
+                border-bottom: none;
+            }
+            .year-grid {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 8px;
+            }
+            .year-btn {
+                min-height: 44px;
+                font-size: 15.5px;
+            }
+            .mini-btn {
+                min-height: 40px;
+                font-size: 14.5px;
+            }
+        }
+
+        /* =========================================================
+           彈出式大按鍵數字鍵盤
+           ========================================================= */
+        .numpad-modal {
+            display: none;
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: var(--bg-toolbar);
+            border-top: 2.5px solid var(--accent-main);
+            padding: 10px 12px calc(12px + env(safe-area-inset-bottom)) 12px;
+            z-index: 999;
+            box-shadow: 0 -8px 28px rgba(6, 14, 28, 0.24);
+        }
+
+        .numpad-modal.open {
+            display: block;
+        }
+
+        .numpad-inner {
+            max-width: 480px;
+            margin: 0 auto;
+        }
+
+        .numpad-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+            padding: 0 2px;
+            font-size: 15px;
+            font-weight: 800;
+        }
+
+        .numpad-close-btn {
+            background: var(--bg-paper);
+            border: 1.5px solid var(--border-soft);
+            border-radius: 8px;
+            min-height: 36px;
+            padding: 6px 12px;
+            font-size: 14.5px;
+            font-weight: 700;
+            color: var(--text-secondary);
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .numpad-display {
+            background-color: #FFFFFF;
+            color: var(--accent-main);
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 22px;
+            font-weight: 800;
+            margin-bottom: 8px;
+            text-align: left;
+            border: 2px solid var(--accent-main);
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .numpad-display:empty::before {
+            content: "";
+            font-size: 14px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .numpad-keys {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+        }
+
+        .np-key {
+            font-family: inherit;
+            font-weight: 800;
+            font-size: 20px;
+            line-height: 1;
+            min-height: 48px;
+            padding: 11px 0;
+            border: 1.5px solid var(--border-soft);
+            border-bottom-width: 3px;
+            border-radius: 9px;
+            background-color: #FFFFFF;
+            color: var(--text-primary);
+            cursor: pointer;
+            text-align: center;
+            touch-action: manipulation;
+            box-shadow: 0 1px 2px rgba(6, 14, 28, 0.08);
+        }
+
+        .np-key:active {
+            background-color: var(--accent-soft);
+            border-color: var(--accent-main);
+            transform: translateY(1px);
+        }
+
+        .np-key.key-action {
+            background-color: var(--bg-header);
+            font-size: 15px;
+            color: var(--text-secondary);
+        }
+
+        .np-key.key-confirm {
+            background-color: var(--accent-main);
+            border-color: var(--accent-hover);
+            color: #FFFFFF;
+            grid-row: span 2;
+            font-size: 17px;
+        }
+
+        .np-key.key-next {
+            background-color: var(--warm-bg);
+            border-color: var(--warm-border);
+            color: var(--warm-text);
+            font-size: 15px;
+        }
+
+        /* =========================================================
+           通用彈窗樣式
+           ========================================================= */
+        .modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(6, 14, 28, 0.54);
+            backdrop-filter: blur(2px);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-card {
+            background: var(--bg-paper);
+            width: 100%;
+            max-width: 540px;
+            max-height: 86vh;
+            border-radius: 12px;
+            border: 1.5px solid var(--border-line);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 16px 36px rgba(6, 14, 28, 0.28);
+        }
+
+        .modal-head {
+            background: var(--bg-header);
+            padding: 12px 15px;
+            border-bottom: 1.5px solid var(--border-soft);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-size: 15.5px;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        .modal-head-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .modal-body {
+            padding: 14px 15px;
+            padding-bottom: calc(16px + env(safe-area-inset-bottom));
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* 桌面捷徑彈窗專屬樣式：滿版不裁切 + 右下角安全留空 */
+        .shortcut-hero {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 12px 16px 14px 12px; /* 右下角微增留空 */
+            background: var(--bg-sub);
+            border: 1.5px solid var(--border-line);
+            border-radius: 10px;
+            margin-bottom: 14px;
+        }
+
+        .shortcut-icon-preview {
+            width: 84px;
+            height: 84px;
+            border-radius: 20px;
+            flex-shrink: 0;
+            box-shadow: 0 8px 18px rgba(1, 83, 134, 0.30);
+            border: 2px solid #FFFFFF;
+            overflow: hidden;
+            background: linear-gradient(135deg, #072A47 0%, #015386 50%, #0284C7 100%);
+            padding: 3px 6px 6px 3px; /* 右下角安全留空避免角標遮擋 */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .shortcut-icon-preview img {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: contain; /* 確保滿版不裁切 */
+            border-radius: 14px;
+        }
+
+        .shortcut-install-btn {
+            width: 100%;
+            min-height: 44px;
+            padding: 10px 14px;
+            border: none;
+            border-radius: 9px;
+            background: var(--accent-main);
+            color: #FFFFFF;
+            font-family: inherit;
+            font-weight: 800;
+            font-size: 15px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 12px;
+            box-shadow: 0 3px 10px rgba(1, 83, 134, 0.30);
+        }
+
+        .shortcut-install-btn:hover {
+            background: var(--accent-hover);
+        }
+
+        /* 操作說明彈窗專屬樣式 */
+        .guide-section {
+            margin-bottom: 14px;
+            padding: 11px 13px;
+            background: var(--bg-sub);
+            border: 1.5px solid var(--border-soft);
+            border-radius: 9px;
+        }
+        .guide-section:last-child {
+            margin-bottom: 0;
+        }
+        .guide-title {
+            font-size: 15px;
+            font-weight: 800;
+            color: var(--accent-main);
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .guide-badge {
+            display: inline-block;
+            background: var(--accent-main);
+            color: #FFFFFF;
+            font-size: 11.5px;
+            padding: 1px 7px;
+            border-radius: 999px;
+        }
+        .guide-list {
+            margin: 0;
+            padding-left: 20px;
+            color: var(--text-primary);
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .guide-list li {
+            margin-bottom: 4px;
+        }
+        .guide-list li:last-child {
+            margin-bottom: 0;
+        }
+
+        .close-btn {
+            background: #FFFFFF;
+            color: var(--text-primary);
+            border: 1.5px solid var(--border-soft);
+            border-radius: 8px;
+            min-height: 36px;
+            padding: 6px 12px;
+            font-family: inherit;
+            font-weight: 700;
+            font-size: 14.5px;
+            cursor: pointer;
+            white-space: nowrap;
+            touch-action: manipulation;
+        }
+
+        .demo-seed-btn {
+            background: var(--accent-soft);
+            color: var(--accent-main);
+            border: 1.5px solid var(--accent-main);
+            border-radius: 8px;
+            min-height: 36px;
+            padding: 6px 11px;
+            font-family: inherit;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            white-space: nowrap;
+            touch-action: manipulation;
+        }
+
+        .history-item {
+            border: 1.5px solid var(--border-soft);
+            border-radius: 9px;
+            padding: 11px 13px;
+            margin-bottom: 10px;
+            background: var(--bg-sub);
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        @media (min-width: 480px) {
+            .history-item {
+                flex-direction: row;
+                justify-content: space-between;
+                align-items: center;
+            }
+        }
+
+        .history-info {
+            text-align: left;
+            line-height: 1.45;
+            font-size: 15px;
+        }
+
+        .history-actions {
+            display: flex;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .mini-btn {
+            min-height: 36px;
+            padding: 6px 13px;
+            border-radius: 7px;
+            border: 1.5px solid var(--border-soft);
+            font-family: inherit;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            flex: 1;
+            touch-action: manipulation;
+        }
+
+        .mini-load {
+            background: var(--accent-main);
+            color: #FFFFFF;
+            border-color: var(--accent-main);
+        }
+        .mini-del {
+            background: #FFFFFF;
+            color: var(--text-secondary);
+        }
+
+        .settings-section {
+            margin-bottom: 16px;
+        }
+        .settings-section:last-child {
+            margin-bottom: 0;
+        }
+        .settings-label {
+            font-size: 14px;
+            font-weight: 800;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            text-align: left;
+        }
+        .settings-btn-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+        .settings-opt-btn {
+            min-height: 42px;
+            padding: 8px 10px;
+            border: 1.5px solid var(--border-soft);
+            border-radius: 8px;
+            background-color: var(--bg-sub);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-weight: 700;
+            font-size: 15px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            touch-action: manipulation;
+        }
+        .settings-opt-btn.active {
+            background-color: var(--accent-soft);
+            border-color: var(--accent-main);
+            color: var(--accent-main);
+            box-shadow: 0 0 0 1.5px var(--accent-main);
+        }
+
+        .chart-patient-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .charts-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .single-chart-card {
+            border: 1.5px solid var(--border-soft);
+            border-radius: 9px;
+            background: var(--bg-paper);
+            overflow: hidden;
+            box-shadow: 0 2px 6px rgba(6, 14, 28, 0.06);
+        }
+        .single-chart-head {
+            background: var(--bg-header);
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border-soft);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 15px;
+            font-weight: 800;
+        }
+        .single-chart-meta {
+            font-size: 12.5px;
+            background: #FFFFFF;
+            padding: 2px 9px;
+            border-radius: 999px;
+            border: 1px solid var(--border-soft);
+            color: var(--text-primary);
+        }
+        .chart-scroll-wrap {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            background: #FCFDFF;
+            padding: 8px 10px;
+        }
+
+        .year-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+        }
+
+        @media (min-width: 440px) {
+            .year-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        .year-btn {
+            min-height: 42px;
+            padding: 8px 10px;
+            border: 1.5px solid var(--border-soft);
+            border-radius: 8px;
+            background: var(--bg-sub);
+            color: var(--text-primary);
+            font-family: inherit;
+            font-weight: 700;
+            font-size: 15px;
+            text-align: left;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .year-btn.active {
+            background: var(--accent-main);
+            border-color: var(--accent-main);
+            color: #FFFFFF;
+        }
+
+        .toast {
+            position: fixed;
+            top: calc(56px + env(safe-area-inset-top));
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--text-primary);
+            color: #FFFFFF;
+            padding: 10px 18px;
+            border-radius: 999px;
+            font-size: 15px;
+            font-weight: 700;
+            z-index: 1200;
+            display: none;
+            box-shadow: 0 6px 18px rgba(6, 14, 28, 0.28);
+            white-space: nowrap;
+            max-width: 94vw;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        @media print {
+            :root {
+                --font-scale: 1;
+            }
+            body {
+                background: #FFFFFF;
+                font-size: 13px;
+                padding-bottom: 0 !important;
+            }
+            #splash-screen, .top-toolbar, .numpad-modal, .modal-backdrop, .toast, .act-jump-btn, .act-progress-bar {
+                display: none !important;
+            }
+            .page-container {
+                width: 210mm;
+                margin: 0;
+                padding: 8mm 10mm;
+                box-shadow: none;
+                border: none;
+            }
+            .field-input, .field-select, .numpad-trigger, .pef-paren-input, .date-display-box {
+                border: none;
+                border-bottom: 1px solid #999;
+                border-radius: 0;
+                background: transparent !important;
+                min-height: auto;
+                padding: 2px 4px;
+            }
+            .date-calendar-icon {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 氣喘啟動動畫畫面 (約 4 秒後自動進入主頁) -->
+    <div id="splash-screen" role="status" aria-live="polite">
+        <div class="splash-icon-wrap">
+            <div class="splash-ring"></div>
+            <div class="splash-ring ring-delay"></div>
+            <img id="splash-icon-img" class="splash-icon-img" alt="氣喘紀錄圖示" src="">
+        </div>
+        <h2 class="splash-title">氣喘紀錄表</h2>
+        <p class="splash-subtitle">PEF 尖峰呼氣流速 · ACT 控制測驗</p>
+        <div class="splash-progress-wrap">
+            <div class="splash-progress-bar"></div>
+        </div>
+        <div class="splash-status">順暢呼吸，正在進入主頁...</div>
+    </div>
+
+    <!-- 頂部功能工具列 -->
+    <div class="top-toolbar" id="toolbar">
+        <button type="button" class="tool-btn btn-primary" onclick="saveRecord()">
+            <svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <span>儲存</span>
+        </button>
+        <button type="button" class="tool-btn" onclick="openChartModal()">
+            <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span>折線圖</span>
+        </button>
+        <button type="button" class="tool-btn" onclick="captureScreenshot()">
+            <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span>截圖</span>
+        </button>
+        <button type="button" class="tool-btn" onclick="openSettingsModal()">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>設定</span>
+        </button>
+        <button type="button" class="tool-btn" onclick="newCase()">
+            <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+            <span>新個案</span>
+        </button>
+        <button type="button" class="tool-btn" onclick="openHistory()">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span>歷史紀錄</span>
+        </button>
+        <button type="button" class="tool-btn" id="shortcut-btn" onclick="openShortcutModal()">
+            <svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="12" y1="6" x2="12" y2="12"/></svg>
+            <span>桌面捷徑</span>
+        </button>
+        <button type="button" class="tool-btn" onclick="openGuideModal()">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>操作說明</span>
+        </button>
+    </div>
+
+    <!-- 主表單區域 -->
+    <div class="page-container" id="capture-area">
+        <div class="doc-header-wrap">
+            <h1 class="doc-title">氣喘紀錄表</h1>
+        </div>
+
+        <!-- 區塊一：基本資料 -->
+        <div class="section-banner">
+            <span class="step-badge">01</span>
+            <span>基本資料</span>
+        </div>
+        <table class="form-table basic-info-table">
+            <colgroup>
+                <col style="width: 15%;">
+                <col style="width: 35%;">
+                <col style="width: 15%;">
+                <col style="width: 35%;">
+            </colgroup>
+            <tbody>
+                <tr>
+                    <td class="th-label">日期</td>
+                    <td>
+                        <div class="date-picker-wrapper">
+                            <div class="date-display-box">
+                                <span id="record-date-display"></span>
+                                <svg class="date-calendar-icon" viewBox="0 0 24 24">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="16" y1="2" x2="16" y2="6"></line>
+                                    <line x1="8" y1="2" x2="8" y2="6"></line>
+                                    <line x1="3" y1="10" x2="21" y2="10"></line>
+                                </svg>
+                            </div>
+                            <input type="date" id="record-date" class="date-native-overlay" onchange="updateDateDisplay()">
+                        </div>
+                    </td>
+                    <td class="th-label">姓名</td>
+                    <td>
+                        <input type="text" id="patient-name" class="field-input" autocomplete="off">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="th-label">性別</td>
+                    <td>
+                        <select id="patient-gender" class="field-select desktop-only-select" onchange="syncGenderFromSelect()">
+                            <option value=""></option>
+                            <option value="male">男</option>
+                            <option value="female">女</option>
+                        </select>
+                        <div class="gender-pill-group mobile-only-gender">
+                            <button type="button" class="gender-pill-btn" id="gender-btn-male" onclick="selectGender('male')">男</button>
+                            <button type="button" class="gender-pill-btn" id="gender-btn-female" onclick="selectGender('female')">女</button>
+                        </div>
+                    </td>
+                    <td class="th-label">出生年</td>
+                    <td>
+                        <div id="birth-year-display" class="numpad-trigger" onclick="openBirthYearModal()"></div>
+                        <input type="hidden" id="birth-year" value="">
+                    </td>
+                </tr>
+                <tr>
+                    <td class="th-label">身高</td>
+                    <td>
+                        <div class="input-unit-wrap">
+                            <div id="height-display" class="numpad-trigger" onclick="openNumpad('height', '身高 (cm)', true)"></div>
+                            <span class="unit-tag">cm</span>
+                        </div>
+                        <input type="hidden" id="height-val" value="">
+                    </td>
+                    <td class="th-label">體重</td>
+                    <td>
+                        <div class="input-unit-wrap">
+                            <div id="weight-display" class="numpad-trigger" onclick="openNumpad('weight', '體重 (kg)', true)"></div>
+                            <span class="unit-tag">kg</span>
+                        </div>
+                        <input type="hidden" id="weight-val" value="">
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- 區塊二：尖峰呼氣流速 PEF -->
+        <div class="section-banner">
+            <span class="step-badge">02</span>
+            <span>尖峰呼氣流速 PEF</span>
+        </div>
+        <div class="pef-section-box">
+            <table class="pef-list-table">
+                <tbody>
+                    <tr id="pef-row-pef1">
+                        <td>
+                            <div class="pef-row-flex">
+                                <span class="pef-row-label">PEF 測量值 1.</span>
+                                <div class="pef-paren-wrap">
+                                    <span class="pef-paren-char">(</span>
+                                    <div id="pef1-display" class="pef-paren-input" onclick="openNumpad('pef1', '第 1 次 PEF 測量值 (L/min)', false)"></div>
+                                    <span class="pef-paren-char">)</span>
+                                </div>
+                                <span class="pef-best-badge" id="pef1-best-badge">★ 最佳值</span>
+                                <span class="pef-meta-note">L/min</span>
+                            </div>
+                            <input type="hidden" id="pef1-val" value="">
+                        </td>
+                    </tr>
+                    <tr id="pef-row-pef2">
+                        <td>
+                            <div class="pef-row-flex">
+                                <span class="pef-row-label">PEF 測量值 2.</span>
+                                <div class="pef-paren-wrap">
+                                    <span class="pef-paren-char">(</span>
+                                    <div id="pef2-display" class="pef-paren-input" onclick="openNumpad('pef2', '第 2 次 PEF 測量值 (L/min)', false)"></div>
+                                    <span class="pef-paren-char">)</span>
+                                </div>
+                                <span class="pef-best-badge" id="pef2-best-badge">★ 最佳值</span>
+                                <span class="pef-meta-note">L/min</span>
+                            </div>
+                            <input type="hidden" id="pef2-val" value="">
+                        </td>
+                    </tr>
+                    <tr id="pef-row-pef3">
+                        <td>
+                            <div class="pef-row-flex">
+                                <span class="pef-row-label">PEF 測量值 3.</span>
+                                <div class="pef-paren-wrap">
+                                    <span class="pef-paren-char">(</span>
+                                    <div id="pef3-display" class="pef-paren-input" onclick="openNumpad('pef3', '第 3 次 PEF 測量值 (L/min)', false)"></div>
+                                    <span class="pef-paren-char">)</span>
+                                </div>
+                                <span class="pef-best-badge" id="pef3-best-badge">★ 最佳值</span>
+                                <span class="pef-meta-note">L/min</span>
+                            </div>
+                            <input type="hidden" id="pef3-val" value="">
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <!-- 三欄臨床結果判讀儀表板 -->
+            <div class="pef-summary-grid">
+                <div class="pef-stat-card">
+                    <div class="pef-stat-title">
+                        <span>PEF 最佳值</span>
+                    </div>
+                    <div class="pef-stat-right-mobile">
+                        <div class="pef-stat-value-row">
+                            <span id="pef-best" class="pef-stat-num" style="color: var(--warm-text);">0</span>
+                            <span class="pef-stat-unit">L/min</span>
+                        </div>
+                        <div class="pef-stat-sub" id="pef-best-source" style="color: var(--warm-text);"></div>
+                    </div>
+                </div>
+
+                <div class="pef-stat-card">
+                    <div class="pef-stat-title">
+                        <span>PEF 預估值</span>
+                    </div>
+                    <div class="pef-stat-right-mobile">
+                        <div class="pef-stat-value-row">
+                            <span id="pef-predict" class="pef-stat-num">---</span>
+                            <span class="pef-stat-unit">L/min</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pef-stat-card" id="pef-ratio-card">
+                    <div class="pef-stat-title">
+                        <span>PEF 比值</span>
+                    </div>
+                    <div class="pef-stat-right-mobile">
+                        <div class="pef-stat-value-row">
+                            <span id="pef-ratio" class="pef-stat-num">0.0</span>
+                            <span class="pef-stat-unit">%</span>
+                        </div>
+                        <div class="pef-stat-sub" id="pef-zone-label"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 區塊三：氣喘控制測驗 ACT 問卷與三層統計表 -->
+        <div class="section-banner">
+            <span class="step-badge">03</span>
+            <span>氣喘控制測驗 ACT</span>
+        </div>
+        <div class="act-wrapper">
+            <div class="act-progress-bar">
+                <span id="act-progress-label">作答進度：0 / 5 題</span>
+                <div class="act-progress-track">
+                    <div class="act-progress-fill" id="act-progress-fill"></div>
+                </div>
+            </div>
+
+            <div class="act-grid" id="act-container"></div>
+
+            <table class="act-picture1-table">
+                <colgroup>
+                    <col style="width: 20%;">
+                    <col style="width: 20%;">
+                    <col style="width: 20%;">
+                    <col style="width: 20%;">
+                    <col style="width: 20%;">
+                </colgroup>
+                <tbody>
+                    <tr class="p1-header-row">
+                        <td>第 1 題</td>
+                        <td>第 2 題</td>
+                        <td>第 3 題</td>
+                        <td>第 4 題</td>
+                        <td>第 5 題</td>
+                    </tr>
+                    <tr class="p1-score-row">
+                        <td id="q-score-0" class="unanswered-cell" onclick="scrollToQuestion(0)">未作答</td>
+                        <td id="q-score-1" class="unanswered-cell" onclick="scrollToQuestion(1)">未作答</td>
+                        <td id="q-score-2" class="unanswered-cell" onclick="scrollToQuestion(2)">未作答</td>
+                        <td id="q-score-3" class="unanswered-cell" onclick="scrollToQuestion(3)">未作答</td>
+                        <td id="q-score-4" class="unanswered-cell" onclick="scrollToQuestion(4)">未作答</td>
+                    </tr>
+                    <tr class="p1-total-row">
+                        <td colspan="5">
+                            <div class="act-total-flex">
+                                <div class="act-total-left">
+                                    <span>ACT 總分：</span>
+                                    <span id="act-total-score" class="highlight-value" style="font-size: calc(18px * var(--font-scale));">--</span>
+                                    <span id="act-total-unit"></span>
+                                    <span id="act-status-text" class="act-status-pill"></span>
+                                </div>
+                                <div id="act-reminder-bar" class="act-reminder-box">
+                                    <span id="act-reminder-text">尚缺 5 題未作答</span>
+                                    <button type="button" class="act-jump-btn" id="act-jump-btn" onclick="jumpToFirstUnanswered()">前往第 1 題</button>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <table class="form-table act-legend-table">
+                <colgroup>
+                    <col style="width: 33.3%;">
+                    <col style="width: 33.3%;">
+                    <col style="width: 33.4%;">
+                </colgroup>
+                <tbody>
+                    <tr>
+                        <td id="cell-high" class="status-cell">
+                            <div class="opt-wrap">
+                                <span id="chk-high" class="coord-checkbox"></span>
+                                <span>20～25分：控制良好</span>
+                            </div>
+                        </td>
+                        <td id="cell-mid" class="status-cell">
+                            <div class="opt-wrap">
+                                <span id="chk-mid" class="coord-checkbox"></span>
+                                <span>16～19分：控制不佳</span>
+                            </div>
+                        </td>
+                        <td id="cell-low" class="status-cell">
+                            <div class="opt-wrap">
+                                <span id="chk-low" class="coord-checkbox"></span>
+                                <span>5～15分：控制極差</span>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 自訂大按鍵數字盤彈窗 -->
+    <div class="numpad-modal" id="numpad-modal">
+        <div class="numpad-inner">
+            <div class="numpad-header">
+                <span id="numpad-title">輸入數值</span>
+                <button type="button" class="numpad-close-btn" onclick="closeNumpad()">關閉 ✕</button>
+            </div>
+            <div class="numpad-display" id="numpad-display"></div>
+            <div class="numpad-keys">
+                <button type="button" class="np-key" onclick="npPress('7')">7</button>
+                <button type="button" class="np-key" onclick="npPress('8')">8</button>
+                <button type="button" class="np-key" onclick="npPress('9')">9</button>
+                <button type="button" class="np-key key-action" onclick="npBackspace()">倒退</button>
+
+                <button type="button" class="np-key" onclick="npPress('4')">4</button>
+                <button type="button" class="np-key" onclick="npPress('5')">5</button>
+                <button type="button" class="np-key" onclick="npPress('6')">6</button>
+                <button type="button" class="np-key key-action" onclick="npClear()">清除</button>
+
+                <button type="button" class="np-key" onclick="npPress('1')">1</button>
+                <button type="button" class="np-key" onclick="npPress('2')">2</button>
+                <button type="button" class="np-key" onclick="npPress('3')">3</button>
+                <button type="button" class="np-key key-confirm" onclick="npConfirm()">確定</button>
+
+                <button type="button" class="np-key" onclick="npPress('0')">0</button>
+                <button type="button" class="np-key" id="np-dot-btn" onclick="npPress('.')">.</button>
+                <button type="button" class="np-key key-next" onclick="npNext()">下一欄 ➔</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 出生年點選彈窗 -->
+    <div class="modal-backdrop" id="birthyear-modal" onclick="if(event.target===this) closeBirthYearModal()">
+        <div class="modal-card">
+            <div class="modal-head">
+                <span>點選出生年（民國 / 西元）</span>
+                <button type="button" class="close-btn" onclick="closeBirthYearModal()">關閉</button>
+            </div>
+            <div class="modal-body">
+                <div class="year-grid" id="year-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 歷史紀錄彈窗 -->
+    <div class="modal-backdrop" id="history-modal" onclick="if(event.target===this) closeHistory()">
+        <div class="modal-card">
+            <div class="modal-head">
+                <span>歷史紀錄列表</span>
+                <div class="modal-head-actions">
+                    <button type="button" class="demo-seed-btn" onclick="restoreSampleRecords()">載入測試資料</button>
+                    <button type="button" class="close-btn" onclick="closeHistory()">關閉</button>
+                </div>
+            </div>
+            <div class="modal-body" id="history-list"></div>
+        </div>
+    </div>
+
+    <!-- 設定彈窗 -->
+    <div class="modal-backdrop" id="settings-modal" onclick="if(event.target===this) closeSettingsModal()">
+        <div class="modal-card">
+            <div class="modal-head">
+                <span>顯示設定</span>
+                <button type="button" class="close-btn" onclick="closeSettingsModal()">關閉</button>
+            </div>
+            <div class="modal-body">
+                <div class="settings-section">
+                    <div class="settings-label">版面顏色主題</div>
+                    <div class="settings-btn-row">
+                        <button type="button" class="settings-opt-btn active" id="theme-btn-skyblue" onclick="setTheme('skyblue', '靜謐海藍')">
+                            <span class="theme-dot dot-skyblue"></span>靜謐海藍
+                        </button>
+                        <button type="button" class="settings-opt-btn" id="theme-btn-apricot" onclick="setTheme('apricot', '溫潤暖杏')">
+                            <span class="theme-dot dot-apricot"></span>溫潤暖杏
+                        </button>
+                        <button type="button" class="settings-opt-btn" id="theme-btn-lavender" onclick="setTheme('lavender', '沉穩靛紫')">
+                            <span class="theme-dot dot-lavender"></span>沉穩靛紫
+                        </button>
+                    </div>
+                </div>
+                <div class="settings-section">
+                    <div class="settings-label">字體大小縮放</div>
+                    <div class="settings-btn-row">
+                        <button type="button" class="settings-opt-btn active" id="font-btn-1" onclick="setFontScale(1, '標準')">標準 (A)</button>
+                        <button type="button" class="settings-opt-btn" id="font-btn-1.15" onclick="setFontScale(1.15, '大字')">大字 (A+)</button>
+                        <button type="button" class="settings-opt-btn" id="font-btn-1.3" onclick="setFontScale(1.3, '特大')">特大 (A++)</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 折線圖彈窗 -->
+    <div class="modal-backdrop" id="chart-modal" onclick="if(event.target===this) closeChartModal()">
+        <div class="modal-card" style="max-width: 640px;">
+            <div class="modal-head">
+                <span>追蹤趨勢折線圖</span>
+                <div class="modal-head-actions">
+                    <button type="button" class="demo-seed-btn" style="background: var(--accent-main); color: #FFFFFF; display: inline-flex; align-items: center; gap: 4px;" onclick="downloadTrendChart()">
+                        <svg viewBox="0 0 24 24" style="width:14px; height:14px; stroke:currentColor; stroke-width:2.3; fill:none;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <span>下載圖表</span>
+                    </button>
+                    <button type="button" class="close-btn" onclick="closeChartModal()">關閉</button>
+                </div>
+            </div>
+            <div class="modal-body" id="chart-modal-body">
+                <div class="chart-patient-bar">
+                    <span style="font-size: 14px; font-weight: 800; white-space: nowrap;">選擇個案：</span>
+                    <select id="chart-patient-select" class="field-select" style="flex: 1; min-height: 38px;" onchange="renderTrendChart()"></select>
+                </div>
+                <div id="chart-export-area" style="background-color: var(--bg-paper); padding: 4px; border-radius: 10px;">
+                    <div id="chart-export-header" style="display: none; padding: 8px 10px 10px 10px; border-bottom: 2px solid var(--accent-main); margin-bottom: 10px; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 16px; font-weight: 800; color: var(--text-primary);" id="chart-export-title">氣喘追蹤趨勢折線圖</span>
+                        <span style="font-size: 12.5px; color: var(--text-secondary);" id="chart-export-date"></span>
+                    </div>
+                    <div class="charts-stack" id="chart-container"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 桌面捷徑（加入手機主畫面）彈窗 -->
+    <div class="modal-backdrop" id="shortcut-modal" onclick="if(event.target===this) closeShortcutModal()">
+        <div class="modal-card" style="max-width: 520px;">
+            <div class="modal-head">
+                <span>建立桌面捷徑（加到手機主畫面）</span>
+                <button type="button" class="close-btn" onclick="closeShortcutModal()">關閉</button>
+            </div>
+            <div class="modal-body">
+                <div class="shortcut-hero">
+                    <div class="shortcut-icon-preview">
+                        <img id="shortcut-preview-img" alt="氣喘紀錄桌面小圖" src="">
+                    </div>
+                    <div>
+                        <div style="font-size: 16.5px; font-weight: 800; color: var(--text-primary); margin-bottom: 4px;">氣喘紀錄表</div>
+                        <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.45;">已更新為滿版不裁切且右下角留空之專屬氣喘小圖，含肺部、尖峰呼氣流速計與綠色勾勾清單，點擊後播放約 4 秒呼吸動畫再進入主頁。</div>
+                    </div>
+                </div>
+
+                <button type="button" class="shortcut-install-btn" id="pwa-install-btn" onclick="triggerInstallPrompt()">
+                    <svg viewBox="0 0 24 24" style="width:18px; height:18px; stroke:currentColor; stroke-width:2.3; fill:none;"><path d="M12 5v14M5 12h14"/></svg>
+                    <span>一鍵加到主畫面 / 安裝捷徑</span>
+                </button>
+
+                <div class="guide-section">
+                    <div class="guide-title"><span class="guide-badge">Android</span>Chrome 瀏覽器</div>
+                    <ul class="guide-list">
+                        <li>點擊上方「<strong>一鍵加到主畫面</strong>」按鈕，或點瀏覽器右上角「<strong>⋮</strong>」。</li>
+                        <li>選擇「<strong>加到主畫面</strong>」或「<strong>安裝應用程式</strong>」。</li>
+                        <li>確認後桌面即會出現滿版氣喘小圖捷徑。</li>
+                    </ul>
+                </div>
+
+                <div class="guide-section">
+                    <div class="guide-title"><span class="guide-badge">iPhone / iPad</span>Safari 瀏覽器</div>
+                    <ul class="guide-list">
+                        <li>點擊 Safari 下方（或右上角）的「<strong>分享</strong>」圖示。</li>
+                        <li>往下滑動選擇「<strong>加入主畫面</strong>」。</li>
+                        <li>點擊右上角「<strong>新增</strong>」，即完成建立桌面捷徑。</li>
+                    </ul>
+                </div>
+
+                <div style="margin-top: 12px; display: flex; gap: 8px;">
+                    <button type="button" class="demo-seed-btn" style="flex: 1; text-align: center;" onclick="previewSplashAnimation()">預覽 4 秒氣喘啟動動畫</button>
+                    <button type="button" class="demo-seed-btn" style="flex: 1; text-align: center; background: #FFFFFF;" onclick="copyCurrentUrl()">複製網頁連結</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 操作說明彈窗 -->
+    <div class="modal-backdrop" id="guide-modal" onclick="if(event.target===this) closeGuideModal()">
+        <div class="modal-card" style="max-width: 580px;">
+            <div class="modal-head">
+                <span>操作說明</span>
+                <button type="button" class="close-btn" onclick="closeGuideModal()">關閉</button>
+            </div>
+            <div class="modal-body">
+                <div class="guide-section">
+                    <div class="guide-title"><span class="guide-badge">01</span>基本資料填寫</div>
+                    <ul class="guide-list">
+                        <li>點擊「日期」欄位可開啟日曆選擇紀錄日期（預設為今日）。</li>
+                        <li>填入姓名、性別與出生年（支援民國 / 西元快速點選）。</li>
+                        <li>點擊身高、體重欄位會彈出<strong>大按鍵數字盤</strong>，輸入後可按「下一欄 ➔」快速切換。</li>
+                    </ul>
+                </div>
+                <div class="guide-section">
+                    <div class="guide-title"><span class="guide-badge">02</span>尖峰呼氣流速 PEF 判讀</div>
+                    <ul class="guide-list">
+                        <li>依序輸入 3 次 PEF 測量值，系統會自動標記<strong>「★ 最佳值」</strong>。</li>
+                        <li>完成性別、出生年、身高（與 6–11 歲體重）填寫後，自動計算 PEF 預估值與比值。</li>
+                        <li>燈號判讀：<span style="color:var(--status-good-text);">● 綠燈區 (≥80%)</span>、<span style="color:var(--status-mid-text);">▲ 黃燈區 (50~79%)</span>、<span style="color:var(--status-low-text);">■ 紅燈區 (&lt;50%)</span>。</li>
+                    </ul>
+                </div>
+                <div class="guide-section">
+                    <div class="guide-title"><span class="guide-badge">03</span>氣喘控制測驗 ACT</div>
+                    <ul class="guide-list">
+                        <li>請依過去 4 週狀況完成全部 5 題單選，系統會即時顯示作答進度與缺題提醒。</li>
+                        <li>5 題皆完成後自動計算總分並標記等級：20～25 分（控制良好）、16～19 分（控制不佳）、5～15 分（控制極差）。</li>
+                    </ul>
+                </div>
+                <div class="guide-section">
+                    <div class="guide-title"><span class="guide-badge">工具列</span>上方功能鍵說明</div>
+                    <ul class="guide-list">
+                        <li><strong>儲存</strong>：將目前紀錄存至本機瀏覽器（同日期同姓名會覆寫更新）。</li>
+                        <li><strong>折線圖</strong>：檢視個案 PEF 最佳值、PEF 比值與 ACT 總分的歷史趨勢，並可下載圖片。</li>
+                        <li><strong>截圖</strong>：將目前整份氣喘紀錄表匯出為高解析度 PNG 圖片。</li>
+                        <li><strong>設定 / 新個案 / 歷史紀錄 / 桌面捷徑</strong>：可切換主題色與字體大小、建立空白表單、載入或刪除舊紀錄（內建「載入測試資料」功能），以及將本網頁安裝加到手機主畫面。</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        const STORAGE_KEY = 'asthma_act_records';
+        let memoryRecordsFallback = null;
+        let storageAvailableFlag = true;
+        let deferredInstallPrompt = null;
+        let splashTimerId = null;
+
+        /**
+         * 全新高解析度氣喘紀錄小圖 (SVG 512x512)
+         * 依使用者上傳之圖片設計：深藍漸層圓角方塊、白色氣管與藍色立體肺葉、
+         * 氣流曲線、愛心脈搏與十字圖示、尖峰呼氣流速計（紅黃綠燈區）、
+         * 右側綠色勾勾清單、白色粗體「氣喘紀錄」字樣。
+         * 透過內部群組縮放與位移 (safe zone + 右下角留空)，確保在任何手機桌面圓形/方形遮罩下皆滿版不裁切。
+         */
+        const APP_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+            <defs>
+                <linearGradient id="bgFull" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#1982C4"/>
+                    <stop offset="45%" stop-color="#015386"/>
+                    <stop offset="100%" stop-color="#062B4E"/>
+                </linearGradient>
+                <linearGradient id="cardGloss" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+                    <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+                    <stop offset="100%" stop-color="#001D3D" stop-opacity="0.18"/>
+                </linearGradient>
+                <linearGradient id="lungGradL" x1="20%" y1="0%" x2="80%" y2="100%">
+                    <stop offset="0%" stop-color="#C8ECFF"/>
+                    <stop offset="55%" stop-color="#6FC3F0"/>
+                    <stop offset="100%" stop-color="#2D8CC9"/>
+                </linearGradient>
+                <linearGradient id="lungGradR" x1="80%" y1="0%" x2="20%" y2="100%">
+                    <stop offset="0%" stop-color="#C8ECFF"/>
+                    <stop offset="55%" stop-color="#6FC3F0"/>
+                    <stop offset="100%" stop-color="#2D8CC9"/>
+                </linearGradient>
+                <linearGradient id="meterBody" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF"/>
+                    <stop offset="100%" stop-color="#CFE6F7"/>
+                </linearGradient>
+            </defs>
+
+            <!-- 滿版深藍漸層底色，無白邊、防止桌面遮罩露出白角 -->
+            <rect width="512" height="512" fill="url(#bgFull)"/>
+            <rect width="512" height="512" fill="url(#cardGloss)"/>
+
+            <!-- 內部安全邊界群組：保留四周安全邊距，並於右下角額外留空避免角標遮擋 -->
+            <g transform="translate(22, 18) scale(0.87)">
+                <!-- 內層柔和光澤圓角框 -->
+                <rect x="26" y="26" width="460" height="460" rx="92" fill="#0B6199" fill-opacity="0.28" stroke="#9EE0FF" stroke-opacity="0.45" stroke-width="5"/>
+
+                <!-- 氣流裝飾曲線與亮點 -->
+                <path d="M126 232 C84 232, 66 210, 54 196" fill="none" stroke="#E0F5FF" stroke-width="7" stroke-linecap="round" opacity="0.8"/>
+                <path d="M138 264 C90 278, 72 308, 94 334" fill="none" stroke="#C8EEFF" stroke-width="7" stroke-linecap="round" opacity="0.72"/>
+                <path d="M356 178 C392 146, 424 140, 444 166" fill="none" stroke="#E0F5FF" stroke-width="7" stroke-linecap="round" opacity="0.82"/>
+                <path d="M372 204 C410 184, 438 190, 452 214" fill="none" stroke="#C8EEFF" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
+                <circle cx="88" cy="248" r="5" fill="#FFFFFF" opacity="0.85"/>
+                <circle cx="426" cy="228" r="6" fill="#FFFFFF" opacity="0.85"/>
+                <circle cx="436" cy="144" r="4" fill="#FFFFFF" opacity="0.75"/>
+
+                <!-- 左上角愛心脈搏與小十字 -->
+                <g transform="translate(104, 126)">
+                    <path d="M0 10 C-14 -6, -34 2, -30 22 C-26 36, 0 50, 0 50 C0 50, 26 36, 30 22 C34 2, 14 -6, 0 10Z" fill="#FF6B6B" stroke="#FFFFFF" stroke-width="3"/>
+                    <polyline points="-22,22 -11,22 -6,11 1,31 7,17 12,22 22,22" fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+                <path d="M108 192 V216 M96 204 H120" stroke="#E0F5FF" stroke-width="7" stroke-linecap="round"/>
+
+                <!-- 氣管與支氣管 -->
+                <g>
+                    <rect x="234" y="72" width="44" height="106" rx="14" fill="#EAF6FF" stroke="#3B82B6" stroke-width="3.5"/>
+                    <line x1="238" y1="92" x2="274" y2="92" stroke="#7BB4DC" stroke-width="4" stroke-linecap="round"/>
+                    <line x1="238" y1="110" x2="274" y2="110" stroke="#7BB4DC" stroke-width="4" stroke-linecap="round"/>
+                    <line x1="238" y1="128" x2="274" y2="128" stroke="#7BB4DC" stroke-width="4" stroke-linecap="round"/>
+                    <line x1="238" y1="146" x2="274" y2="146" stroke="#7BB4DC" stroke-width="4" stroke-linecap="round"/>
+                    <path d="M256 172 L202 214" stroke="#EAF6FF" stroke-width="18" stroke-linecap="round"/>
+                    <path d="M256 172 L310 214" stroke="#EAF6FF" stroke-width="18" stroke-linecap="round"/>
+                </g>
+
+                <!-- 左肺葉 -->
+                <path d="M226 146 C174 134, 128 184, 114 252 C102 312, 122 358, 168 358 C206 358, 228 326, 232 268 C236 218, 238 170, 226 146Z" fill="url(#lungGradL)" stroke="#FFFFFF" stroke-width="4.5"/>
+                <!-- 左肺支氣管脈絡 -->
+                <path d="M214 202 C192 222, 168 242, 148 266" fill="none" stroke="#EBF8FF" stroke-width="7" stroke-linecap="round"/>
+                <path d="M188 228 C184 258, 178 286, 164 316" fill="none" stroke="#EBF8FF" stroke-width="6" stroke-linecap="round"/>
+                <path d="M174 238 C156 232, 142 232, 130 238" fill="none" stroke="#EBF8FF" stroke-width="5" stroke-linecap="round"/>
+                <path d="M178 278 C192 288, 202 300, 210 314" fill="none" stroke="#EBF8FF" stroke-width="4.5" stroke-linecap="round"/>
+
+                <!-- 右肺葉 -->
+                <path d="M286 146 C338 134, 384 184, 398 252 C410 312, 390 358, 344 358 C306 358, 284 326, 280 268 C276 218, 274 170, 286 146Z" fill="url(#lungGradR)" stroke="#FFFFFF" stroke-width="4.5"/>
+                <!-- 右肺支氣管脈絡 -->
+                <path d="M298 202 C320 222, 344 242, 364 266" fill="none" stroke="#EBF8FF" stroke-width="7" stroke-linecap="round"/>
+                <path d="M324 228 C328 258, 334 286, 348 316" fill="none" stroke="#EBF8FF" stroke-width="6" stroke-linecap="round"/>
+                <path d="M338 238 C356 232, 370 232, 382 238" fill="none" stroke="#EBF8FF" stroke-width="5" stroke-linecap="round"/>
+
+                <!-- 尖峰呼氣流速計 (紅黃綠燈區刻度) -->
+                <g transform="translate(302, 266) rotate(26)">
+                    <rect x="-26" y="-68" width="52" height="126" rx="18" fill="url(#meterBody)" stroke="#1E568A" stroke-width="4"/>
+                    <rect x="-18" y="54" width="36" height="22" rx="6" fill="#7BB4DC" stroke="#1E568A" stroke-width="3.5"/>
+                    <!-- 刻度槽 -->
+                    <rect x="-11" y="-50" width="12" height="86" rx="6" fill="#E2E8F0" stroke="#475569" stroke-width="2"/>
+                    <!-- 紅黃綠區段 -->
+                    <rect x="-9" y="-48" width="8" height="28" rx="3" fill="#22C55E"/>
+                    <rect x="-9" y="-20" width="8" height="28" fill="#F59E0B"/>
+                    <rect x="-9" y="8" width="8" height="26" rx="3" fill="#EF4444"/>
+                    <!-- 右側刻度線 -->
+                    <line x1="6" y1="-44" x2="15" y2="-44" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+                    <line x1="6" y1="-30" x2="13" y2="-30" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/>
+                    <line x1="6" y1="-16" x2="15" y2="-16" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+                    <line x1="6" y1="-2" x2="13" y2="-2" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/>
+                    <line x1="6" y1="12" x2="15" y2="12" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+                    <line x1="6" y1="26" x2="13" y2="26" stroke="#334155" stroke-width="2.5" stroke-linecap="round"/>
+                </g>
+
+                <!-- 右側白色綠色勾勾清單圖示 -->
+                <g transform="translate(364, 306)">
+                    <rect x="0" y="6" width="56" height="62" rx="10" fill="#F0F9FF" stroke="#1E568A" stroke-width="3.5"/>
+                    <rect x="16" y="0" width="24" height="12" rx="5" fill="#7DD3FC" stroke="#1E568A" stroke-width="3"/>
+                    <polyline points="14,38 24,49 44,27" fill="none" stroke="#16A34A" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+
+                <!-- 白色粗體「氣喘紀錄」字樣 -->
+                <text x="256" y="438" text-anchor="middle" font-family="'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif" font-size="68" font-weight="900" fill="#FFFFFF" letter-spacing="8" stroke="#062B4E" stroke-width="6" paint-order="stroke" stroke-linejoin="round">氣喘紀錄</text>
+            </g>
+        </svg>`;
+
+        const APP_ICON_DATA_URL = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(APP_ICON_SVG);
+
+        // 初始化桌面捷徑圖示、啟動畫面圖示與 Web App Manifest (含 512x512 滿版不裁切 PNG)
+        function initPWAAndIcons() {
+            const favLink = document.getElementById('favicon-link');
+            const appleLink = document.getElementById('apple-touch-icon-link');
+            const previewImg = document.getElementById('shortcut-preview-img');
+            const splashImg = document.getElementById('splash-icon-img');
+            const manifestLink = document.getElementById('manifest-link');
+
+            if (favLink) favLink.href = APP_ICON_DATA_URL;
+            if (appleLink) appleLink.href = APP_ICON_DATA_URL;
+            if (previewImg) previewImg.src = APP_ICON_DATA_URL;
+            if (splashImg) splashImg.src = APP_ICON_DATA_URL;
+
+            // 使用 Canvas 渲染高解析度 512x512 PNG（滿版深藍背景 + 安全邊距 + 右下角留空）
+            const img = new Image();
+            img.onload = function() {
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 512;
+                    canvas.height = 512;
+                    const ctx = canvas.getContext('2d');
+
+                    // 1. 填滿深藍漸層底色，防止任何手機桌面遮罩產生白邊
+                    const bgGrad = ctx.createLinearGradient(0, 0, 512, 512);
+                    bgGrad.addColorStop(0, '#1982C4');
+                    bgGrad.addColorStop(0.45, '#015386');
+                    bgGrad.addColorStop(1, '#062B4E');
+                    ctx.fillStyle = bgGrad;
+                    ctx.fillRect(0, 0, 512, 512);
+
+                    // 2. 以 contain 等比例滿版不裁切方式繪製，並於右下角預留安全留空
+                    const padTop = 10;
+                    const padLeft = 10;
+                    const padRight = 22;
+                    const padBottom = 22;
+                    const drawW = 512 - padLeft - padRight;
+                    const drawH = 512 - padTop - padBottom;
+                    ctx.drawImage(img, padLeft, padTop, drawW, drawH);
+
+                    const pngUrl = canvas.toDataURL('image/png');
+                    if (appleLink) appleLink.href = pngUrl;
+                    if (previewImg) previewImg.src = pngUrl;
+                    if (splashImg) splashImg.src = pngUrl;
+
+                    const manifestObj = {
+                        name: "氣喘紀錄表 & ACT 氣喘控制測驗",
+                        short_name: "氣喘紀錄",
+                        description: "PEF 尖峰呼氣流速與 ACT 氣喘控制測驗紀錄工具",
+                        start_url: window.location.href,
+                        display: "standalone",
+                        background_color: "#015386",
+                        theme_color: "#015386",
+                        orientation: "portrait",
+                        icons: [
+                            { src: pngUrl, sizes: "512x512", type: "image/png", purpose: "any" },
+                            { src: pngUrl, sizes: "512x512", type: "image/png", purpose: "maskable" }
+                        ]
+                    };
+                    const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+                    if (manifestLink) manifestLink.href = URL.createObjectURL(blob);
+                } catch (e) {}
+            };
+            img.src = APP_ICON_DATA_URL;
+        }
+
+        // 監聽瀏覽器安裝提示事件 (Android Chrome / Edge)
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+        });
+
+        // 啟動氣喘動畫畫面 (約 4 秒後自動淡出進入主頁)
+        function startSplashScreen(durationMs = 4000) {
+            const splash = document.getElementById('splash-screen');
+            if (!splash) return;
+            splash.classList.remove('splash-hide');
+            const bar = splash.querySelector('.splash-progress-bar');
+            if (bar) {
+                bar.style.animation = 'none';
+                void bar.offsetWidth;
+                bar.style.animation = `splashLoad ${durationMs / 1000}s linear forwards`;
+            }
+            if (splashTimerId) clearTimeout(splashTimerId);
+            splashTimerId = setTimeout(() => {
+                splash.classList.add('splash-hide');
+            }, durationMs);
+        }
+
+        function previewSplashAnimation() {
+            closeShortcutModal();
+            startSplashScreen(4000);
+        }
+
+        function openShortcutModal() {
+            closeNumpad();
+            document.getElementById('shortcut-modal').classList.add('open');
+        }
+
+        function closeShortcutModal() {
+            document.getElementById('shortcut-modal').classList.remove('open');
+        }
+
+        async function triggerInstallPrompt() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                const choiceResult = await deferredInstallPrompt.userChoice;
+                if (choiceResult && choiceResult.outcome === 'accepted') {
+                    showToast('已開始安裝桌面捷徑');
+                    closeShortcutModal();
+                } else {
+                    showToast('已取消安裝，可依下方步驟手動加入');
+                }
+                deferredInstallPrompt = null;
+            } else {
+                const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+                if (isIOS) {
+                    showToast('請點 Safari「分享」➔「加入主畫面」');
+                } else {
+                    showToast('請點瀏覽器右上角「⋮」➔「加到主畫面」');
+                }
+            }
+        }
+
+        function copyCurrentUrl() {
+            const url = window.location.href;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(() => {
+                    showToast('已複製網頁連結');
+                }).catch(() => {
+                    showToast('請手動複製網址列連結');
+                });
+            } else {
+                showToast('請手動複製網址列連結');
+            }
+        }
+
+        function formatDateSlash(dateStr) {
+            if (!dateStr) return '';
+            return String(dateStr).trim().replace(/-/g, '/');
+        }
+
+        function toNativeDateInputVal(dateStr) {
+            if (!dateStr) return '';
+            return String(dateStr).trim().replace(/\//g, '-');
+        }
+
+        const actQuestions = [
+            {
+                title: "在過去 4 週內，您的氣喘會讓您無法完成一般的工作、課業或家事嗎？",
+                options: [
+                    { text: "總是如此", score: 1 },
+                    { text: "經常如此", score: 2 },
+                    { text: "有時如此", score: 3 },
+                    { text: "很少如此", score: 4 },
+                    { text: "不曾如此", score: 5 }
+                ]
+            },
+            {
+                title: "在過去 4 週內，您多常發生呼吸急促的情形？",
+                options: [
+                    { text: "一天超過1次", score: 1 },
+                    { text: "一天1次", score: 2 },
+                    { text: "一週3~6次", score: 3 },
+                    { text: "一週1~2次", score: 4 },
+                    { text: "不曾如此", score: 5 }
+                ]
+            },
+            {
+                title: "在過去 4 週內，您多常因氣喘症狀而讓您半夜醒來或提早醒來？",
+                options: [
+                    { text: "一週4次以上", score: 1 },
+                    { text: "一週2~3次", score: 2 },
+                    { text: "一週1次", score: 3 },
+                    { text: "1~2次", score: 4 },
+                    { text: "不曾如此", score: 5 }
+                ]
+            },
+            {
+                title: "在過去 4 週內，您多常使用急救型藥物或噴霧型藥物？",
+                options: [
+                    { text: "一天3次以上", score: 1 },
+                    { text: "一天1~2次", score: 2 },
+                    { text: "一週2~3次", score: 3 },
+                    { text: "少於一週1次", score: 4 },
+                    { text: "不曾使用", score: 5 }
+                ]
+            },
+            {
+                title: "在過去 4 週內，您自認為氣喘控制程度如何？",
+                options: [
+                    { text: "非常不好", score: 1 },
+                    { text: "有點不好", score: 2 },
+                    { text: "好", score: 3 },
+                    { text: "很好", score: 4 },
+                    { text: "非常好", score: 5 }
+                ]
+            }
+        ];
+
+        const sampleTestRecords = [
+            {
+                id: "2026/12/10_王大明",
+                date: "2026/12/10",
+                name: "王大明",
+                gender: "male",
+                birthYear: "1965",
+                height: "172",
+                weight: "70",
+                pef1: "450",
+                pef2: "465",
+                pef3: "460",
+                pefBest: "465",
+                pefPredict: "490.4",
+                pefRatio: "94.8",
+                actSelections: [5, 5, 5, 5, 4],
+                actTotal: "24",
+                savedAt: "2026/12/10 09:30:00"
+            },
+            {
+                id: "2026/11/15_王大明",
+                date: "2026/11/15",
+                name: "王大明",
+                gender: "male",
+                birthYear: "1965",
+                height: "172",
+                weight: "70",
+                pef1: "430",
+                pef2: "440",
+                pef3: "435",
+                pefBest: "440",
+                pefPredict: "490.4",
+                pefRatio: "89.7",
+                actSelections: [4, 4, 5, 4, 4],
+                actTotal: "21",
+                savedAt: "2026/11/15 10:15:00"
+            },
+            {
+                id: "2026/10/12_王大明",
+                date: "2026/10/12",
+                name: "王大明",
+                gender: "male",
+                birthYear: "1965",
+                height: "172",
+                weight: "71",
+                pef1: "390",
+                pef2: "405",
+                pef3: "400",
+                pefBest: "405",
+                pefPredict: "490.4",
+                pefRatio: "82.6",
+                actSelections: [4, 3, 4, 4, 3],
+                actTotal: "18",
+                savedAt: "2026/10/12 14:20:00"
+            },
+            {
+                id: "2026/09/10_王大明",
+                date: "2026/09/10",
+                name: "王大明",
+                gender: "male",
+                birthYear: "1965",
+                height: "172",
+                weight: "71",
+                pef1: "350",
+                pef2: "360",
+                pef3: "355",
+                pefBest: "360",
+                pefPredict: "490.4",
+                pefRatio: "73.4",
+                actSelections: [3, 3, 3, 3, 2],
+                actTotal: "14",
+                savedAt: "2026/09/10 11:05:00"
+            },
+            {
+                id: "2026/12/12_林美華",
+                date: "2026/12/12",
+                name: "林美華",
+                gender: "female",
+                birthYear: "1980",
+                height: "158",
+                weight: "54",
+                pef1: "340",
+                pef2: "350",
+                pef3: "345",
+                pefBest: "350",
+                pefPredict: "399.5",
+                pefRatio: "87.6",
+                actSelections: [5, 4, 5, 4, 4],
+                actTotal: "22",
+                savedAt: "2026/12/12 15:40:00"
+            },
+            {
+                id: "2026/11/05_林美華",
+                date: "2026/11/05",
+                name: "林美華",
+                gender: "female",
+                birthYear: "1980",
+                height: "158",
+                weight: "54",
+                pef1: "300",
+                pef2: "310",
+                pef3: "305",
+                pefBest: "310",
+                pefPredict: "399.5",
+                pefRatio: "77.6",
+                actSelections: [3, 4, 3, 4, 3],
+                actTotal: "17",
+                savedAt: "2026/11/05 16:10:00"
+            }
+        ];
+
+        let actSelections = [null, null, null, null, null];
+        let currentNumpadField = null;
+        let currentNumpadBuffer = "";
+        let currentAllowDot = true;
+
+        const fieldOrder = ['height', 'weight', 'pef1', 'pef2', 'pef3'];
+        const fieldTitles = {
+            height: '身高 (cm)',
+            weight: '體重 (kg)',
+            pef1: '第 1 次 PEF 測量值 (L/min)',
+            pef2: '第 2 次 PEF 測量值 (L/min)',
+            pef3: '第 3 次 PEF 測量值 (L/min)'
+        };
+
+        window.onload = function() {
+            initPWAAndIcons();
+            startSplashScreen(4000);
+            initSampleRecordsIfEmpty();
+            loadSavedTheme();
+            loadSavedFontScale();
+            setTodayDate();
+            renderACTQuestions();
+            renderBirthYears();
+            recalculateAll();
+            bindMobileKeyboardDismiss();
+        };
+
+        // 手機點擊非輸入或非鍵盤區域時自動收合自訂數字盤，方便滑動瀏覽
+        function bindMobileKeyboardDismiss() {
+            document.addEventListener('click', function(e) {
+                if (!currentNumpadField) return;
+                const modalEl = document.getElementById('numpad-modal');
+                const isInsideNumpad = modalEl && modalEl.contains(e.target);
+                const isTrigger = e.target.closest('.numpad-trigger, .pef-paren-input');
+                if (!isInsideNumpad && !isTrigger) {
+                    closeNumpad();
+                }
+            });
+        }
+
+        // 讀取本機歷史紀錄（含備援與日期格式遷移）
+        function getStoredRecords() {
+            let list = [];
+            try {
+                const raw = window.localStorage.getItem(STORAGE_KEY);
+                if (raw !== null) {
+                    list = JSON.parse(raw) || [];
+                    storageAvailableFlag = true;
+                } else if (Array.isArray(memoryRecordsFallback)) {
+                    list = [...memoryRecordsFallback];
+                }
+            } catch (e) {
+                storageAvailableFlag = false;
+                list = Array.isArray(memoryRecordsFallback) ? [...memoryRecordsFallback] : [];
+            }
+
+            let migrated = false;
+            list.forEach(item => {
+                if (item && item.date && item.date.includes('-')) {
+                    item.date = formatDateSlash(item.date);
+                    item.id = `${item.date}_${item.name}`;
+                    migrated = true;
+                }
+            });
+            if (migrated) {
+                persistRecords(list);
+            }
+            return list;
+        }
+
+        // 寫入本機儲存並回讀驗證，若瀏覽器阻擋 localStorage 則退回記憶體暫存
+        function persistRecords(list) {
+            memoryRecordsFallback = [...list];
+            const serialized = JSON.stringify(list);
+            try {
+                window.localStorage.setItem(STORAGE_KEY, serialized);
+                const readBack = window.localStorage.getItem(STORAGE_KEY);
+                if (!readBack) {
+                    storageAvailableFlag = false;
+                    return { ok: true, persistent: false };
+                }
+                storageAvailableFlag = true;
+                return { ok: true, persistent: true };
+            } catch (e) {
+                storageAvailableFlag = false;
+                return { ok: true, persistent: false };
+            }
+        }
+
+        function initSampleRecordsIfEmpty() {
+            const list = getStoredRecords();
+            if (list.length === 0) {
+                persistRecords(sampleTestRecords.map(item => ({ ...item })));
+            }
+        }
+
+        // 手動載入/更新測試者資料，並保留其他自建個案
+        function restoreSampleRecords() {
+            const list = getStoredRecords();
+
+            sampleTestRecords.forEach(sample => {
+                const existIdx = list.findIndex(item => item.id === sample.id);
+                if (existIdx >= 0) {
+                    list[existIdx] = { ...sample };
+                } else {
+                    list.push({ ...sample });
+                }
+            });
+
+            const res = persistRecords(list);
+            openHistory();
+            if (res.persistent) {
+                showToast('已載入測試資料');
+            } else {
+                showToast('已載入測試資料（暫存）');
+            }
+        }
+
+        function selectGender(genderVal) {
+            const selectEl = document.getElementById('patient-gender');
+            selectEl.value = (selectEl.value === genderVal) ? '' : genderVal;
+            updateGenderButtonsUI(selectEl.value);
+            recalculateAll();
+        }
+
+        function syncGenderFromSelect() {
+            const val = document.getElementById('patient-gender').value;
+            updateGenderButtonsUI(val);
+            recalculateAll();
+        }
+
+        function updateGenderButtonsUI(val) {
+            const btnMale = document.getElementById('gender-btn-male');
+            const btnFemale = document.getElementById('gender-btn-female');
+            if (btnMale) btnMale.classList.toggle('active', val === 'male');
+            if (btnFemale) btnFemale.classList.toggle('active', val === 'female');
+        }
+
+        function setTheme(themeKey, labelText, silent = false) {
+            document.documentElement.setAttribute('data-theme', themeKey);
+            try {
+                window.localStorage.setItem('asthma_act_theme', JSON.stringify({ themeKey, labelText }));
+            } catch (e) {}
+
+            document.querySelectorAll('[id^="theme-btn-"]').forEach(btn => btn.classList.remove('active'));
+            const activeBtn = document.getElementById(`theme-btn-${themeKey}`);
+            if (activeBtn) activeBtn.classList.add('active');
+
+            if (!silent) {
+                showToast(`已切換為「${labelText}」版面顏色`);
+            }
+        }
+
+        function loadSavedTheme() {
+            try {
+                const raw = window.localStorage.getItem('asthma_act_theme');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.themeKey) {
+                        setTheme(parsed.themeKey, parsed.labelText || '靜謐海藍', true);
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function setFontScale(scale, labelText, silent = false) {
+            document.documentElement.style.setProperty('--font-scale', scale);
+            try {
+                window.localStorage.setItem('asthma_act_font_scale', JSON.stringify({ scale, labelText }));
+            } catch (e) {}
+
+            document.querySelectorAll('[id^="font-btn-"]').forEach(btn => btn.classList.remove('active'));
+            const activeBtn = document.getElementById(`font-btn-${scale}`);
+            if (activeBtn) activeBtn.classList.add('active');
+
+            if (!silent) {
+                showToast(`已切換為「${labelText}」字體`);
+            }
+        }
+
+        function loadSavedFontScale() {
+            try {
+                const raw = window.localStorage.getItem('asthma_act_font_scale');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.scale) {
+                        setFontScale(parsed.scale, parsed.labelText || '標準', true);
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function setTodayDate() {
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const dd = String(now.getDate()).padStart(2, '0');
+            document.getElementById('record-date').value = `${yyyy}-${mm}-${dd}`;
+            syncDateDisplayUI();
+        }
+
+        function syncDateDisplayUI() {
+            const rawVal = document.getElementById('record-date').value;
+            document.getElementById('record-date-display').innerText = formatDateSlash(rawVal);
+        }
+
+        function updateDateDisplay() {
+            syncDateDisplayUI();
+            recalculateAll();
+        }
+
+        function renderBirthYears() {
+            const grid = document.getElementById('year-grid');
+            const currentYear = new Date().getFullYear();
+            let html = '';
+            for (let y = currentYear; y >= currentYear - 105; y--) {
+                const roc = y - 1911;
+                const rocLabel = roc > 0 ? `民國${roc}年` : `民前${1 - roc}年`;
+                html += `<button type="button" class="year-btn" id="ybtn-${y}" onclick="selectBirthYear(${y})">${rocLabel} (${y})</button>`;
+            }
+            grid.innerHTML = html;
+        }
+
+        function openBirthYearModal() {
+            closeNumpad();
+            const selected = document.getElementById('birth-year').value;
+            document.querySelectorAll('.year-btn').forEach(btn => btn.classList.remove('active'));
+            if (selected) {
+                const target = document.getElementById(`ybtn-${selected}`);
+                if (target) {
+                    target.classList.add('active');
+                    setTimeout(() => target.scrollIntoView({ block: 'center' }), 50);
+                }
+            }
+            document.getElementById('birthyear-modal').classList.add('open');
+        }
+
+        function closeBirthYearModal() {
+            document.getElementById('birthyear-modal').classList.remove('open');
+        }
+
+        function selectBirthYear(year) {
+            document.getElementById('birth-year').value = year;
+            const roc = year - 1911;
+            const rocLabel = roc > 0 ? `民國${roc}年` : `民前${1 - roc}年`;
+            const displayEl = document.getElementById('birth-year-display');
+            displayEl.innerText = `${rocLabel} (${year})`;
+            displayEl.classList.remove('is-placeholder');
+            closeBirthYearModal();
+            recalculateAll();
+        }
+
+        function getUnansweredQuestionNumbers() {
+            const missing = [];
+            for (let i = 0; i < 5; i++) {
+                if (actSelections[i] === null || actSelections[i] === undefined) {
+                    missing.push(i + 1);
+                }
+            }
+            return missing;
+        }
+
+        function scrollToQuestion(qIdx) {
+            const cardEl = document.getElementById(`act-card-${qIdx}`);
+            if (cardEl) {
+                cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                cardEl.classList.remove('focus-reminder');
+                void cardEl.offsetWidth;
+                cardEl.classList.add('focus-reminder');
+                setTimeout(() => {
+                    cardEl.classList.remove('focus-reminder');
+                }, 1400);
+            }
+        }
+
+        function jumpToFirstUnanswered(customMsg) {
+            const missing = getUnansweredQuestionNumbers();
+            if (missing.length === 0) {
+                showToast('ACT 5 題已全數作答完成');
+                return;
+            }
+            const firstQNum = missing[0];
+            scrollToQuestion(firstQNum - 1);
+            showToast(customMsg || `尚缺第 ${missing.join('、')} 題未作答，已定位至第 ${firstQNum} 題`);
+        }
+
+        function renderACTQuestions() {
+            const container = document.getElementById('act-container');
+            let html = '';
+            actQuestions.forEach((q, qIdx) => {
+                const fullClass = (qIdx === 4) ? 'act-card-full' : '';
+                const isUnanswered = actSelections[qIdx] === null || actSelections[qIdx] === undefined;
+                const unansweredClass = isUnanswered ? 'unanswered-card' : '';
+                const missingBadge = isUnanswered ? `<span class="q-missing-tag">待作答</span>` : '';
+
+                html += `<table id="act-card-${qIdx}" class="act-card ${fullClass} ${unansweredClass}">
+                    <colgroup>
+                        <col style="width: 75%;">
+                        <col style="width: 25%;">
+                    </colgroup>
+                    <thead>
+                        <tr><th colspan="2"><span class="q-num-pill">Q${qIdx + 1}</span>${q.title}${missingBadge}</th></tr>
+                    </thead>
+                    <tbody>`;
+                q.options.forEach((opt) => {
+                    const isChecked = actSelections[qIdx] === opt.score;
+                    html += `<tr class="${isChecked ? 'selected-row' : ''}" onclick="selectACTOption(${qIdx}, ${opt.score})">
+                        <td>
+                            <div class="opt-wrap">
+                                <span class="coord-checkbox ${isChecked ? 'checked' : ''}"></span>
+                                <span>${opt.text}</span>
+                            </div>
+                        </td>
+                        <td style="text-align: right;"><span class="score-badge">${opt.score} 分</span></td>
+                    </tr>`;
+                });
+                html += `</tbody></table>`;
+            });
+            container.innerHTML = html;
+        }
+
+        function selectACTOption(qIdx, score) {
+            actSelections[qIdx] = score;
+            renderACTQuestions();
+            calculateACT();
+
+            // 手機作答完某一題後，若還有未作答題目且下一題就在附近，提供順暢視覺回饋
+            const missing = getUnansweredQuestionNumbers();
+            if (missing.length > 0 && window.innerWidth <= 768) {
+                const nextUnansweredIdx = missing[0] - 1;
+                const nextEl = document.getElementById(`act-card-${nextUnansweredIdx}`);
+                if (nextEl && nextUnansweredIdx > qIdx) {
+                    setTimeout(() => {
+                        nextEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }, 120);
+                }
+            }
+        }
+
+        function calculateACT() {
+            let total = 0;
+            let answeredCount = 0;
+            const missingNums = [];
+
+            for (let i = 0; i < 5; i++) {
+                const sc = actSelections[i];
+                const cellEl = document.getElementById(`q-score-${i}`);
+                if (sc !== null && sc !== undefined) {
+                    cellEl.innerText = `${sc} 分`;
+                    cellEl.classList.remove('unanswered-cell');
+                    cellEl.onclick = null;
+                    total += Number(sc);
+                    answeredCount++;
+                } else {
+                    cellEl.innerText = '未作答';
+                    cellEl.classList.add('unanswered-cell');
+                    cellEl.onclick = () => scrollToQuestion(i);
+                    missingNums.push(i + 1);
+                }
+            }
+
+            const progressLabel = document.getElementById('act-progress-label');
+            const progressFill = document.getElementById('act-progress-fill');
+            if (progressLabel) progressLabel.innerText = `作答進度：${answeredCount} / 5 題`;
+            if (progressFill) progressFill.style.width = `${(answeredCount / 5) * 100}%`;
+
+            const totalScoreEl = document.getElementById('act-total-score');
+            const totalUnitEl = document.getElementById('act-total-unit');
+            const reminderBar = document.getElementById('act-reminder-bar');
+            const reminderText = document.getElementById('act-reminder-text');
+            const jumpBtn = document.getElementById('act-jump-btn');
+
+            const chkHigh = document.getElementById('chk-high');
+            const chkMid = document.getElementById('chk-mid');
+            const chkLow = document.getElementById('chk-low');
+            const cellHigh = document.getElementById('cell-high');
+            const cellMid = document.getElementById('cell-mid');
+            const cellLow = document.getElementById('cell-low');
+            const statusText = document.getElementById('act-status-text');
+
+            chkHigh.classList.remove('checked');
+            chkMid.classList.remove('checked');
+            chkLow.classList.remove('checked');
+            cellHigh.classList.remove('active-good');
+            cellMid.classList.remove('active-mid');
+            cellLow.classList.remove('active-low');
+            statusText.innerText = '';
+            statusText.style.backgroundColor = 'transparent';
+            statusText.style.color = '';
+
+            if (answeredCount < 5) {
+                totalScoreEl.innerText = '--';
+                totalUnitEl.innerText = `(${answeredCount}/5 題)`;
+                reminderBar.style.display = 'inline-flex';
+                reminderText.innerText = `尚缺第 ${missingNums.join('、')} 題`;
+                jumpBtn.innerText = `前往第 ${missingNums[0]} 題`;
+                return;
+            }
+
+            totalScoreEl.innerText = total;
+            totalUnitEl.innerText = '分';
+            reminderBar.style.display = 'none';
+
+            if (total >= 20) {
+                chkHigh.classList.add('checked');
+                cellHigh.classList.add('active-good');
+                statusText.innerText = '● 控制良好';
+                statusText.style.backgroundColor = 'var(--status-good-bg)';
+                statusText.style.color = 'var(--status-good-text)';
+            } else if (total >= 16) {
+                chkMid.classList.add('checked');
+                cellMid.classList.add('active-mid');
+                statusText.innerText = '▲ 控制不佳';
+                statusText.style.backgroundColor = 'var(--status-mid-bg)';
+                statusText.style.color = 'var(--status-mid-text)';
+            } else {
+                chkLow.classList.add('checked');
+                cellLow.classList.add('active-low');
+                statusText.innerText = '■ 控制極差';
+                statusText.style.backgroundColor = 'var(--status-low-bg)';
+                statusText.style.color = 'var(--status-low-text)';
+            }
+        }
+
+        function openNumpad(fieldId, title, allowDot) {
+            closeBirthYearModal();
+            document.querySelectorAll('.active-field').forEach(el => el.classList.remove('active-field'));
+            currentNumpadField = fieldId;
+            currentAllowDot = allowDot;
+
+            document.body.classList.add('numpad-open');
+
+            const displayEl = document.getElementById(`${fieldId}-display`);
+            if (displayEl) {
+                displayEl.classList.add('active-field');
+                setTimeout(() => {
+                    displayEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }, 90);
+            }
+
+            const valEl = document.getElementById(`${fieldId}-val`);
+            currentNumpadBuffer = valEl ? valEl.value : '';
+
+            document.getElementById('numpad-title').innerText = title;
+            document.getElementById('numpad-display').innerText = currentNumpadBuffer;
+            document.getElementById('np-dot-btn').style.opacity = allowDot ? '1' : '0.35';
+            document.getElementById('numpad-modal').classList.add('open');
+        }
+
+        function closeNumpad() {
+            document.querySelectorAll('.active-field').forEach(el => el.classList.remove('active-field'));
+            document.getElementById('numpad-modal').classList.remove('open');
+            document.body.classList.remove('numpad-open');
+            currentNumpadField = null;
+        }
+
+        function npPress(char) {
+            if (!currentNumpadField) return;
+            if (char === '.') {
+                if (!currentAllowDot) return;
+                if (currentNumpadBuffer.includes('.')) return;
+                if (currentNumpadBuffer === '') currentNumpadBuffer = '0';
+            }
+            if (currentNumpadBuffer.length >= 6) return;
+            currentNumpadBuffer += char;
+            syncNumpadToField();
+        }
+
+        function npBackspace() {
+            if (!currentNumpadField) return;
+            currentNumpadBuffer = currentNumpadBuffer.slice(0, -1);
+            syncNumpadToField();
+        }
+
+        function npClear() {
+            if (!currentNumpadField) return;
+            currentNumpadBuffer = '';
+            syncNumpadToField();
+        }
+
+        function syncNumpadToField() {
+            document.getElementById('numpad-display').innerText = currentNumpadBuffer;
+            document.getElementById(`${currentNumpadField}-val`).value = currentNumpadBuffer;
+            document.getElementById(`${currentNumpadField}-display`).innerText = currentNumpadBuffer;
+            recalculateAll();
+        }
+
+        function npConfirm() {
+            closeNumpad();
+        }
+
+        function npNext() {
+            if (!currentNumpadField) return;
+            const idx = fieldOrder.indexOf(currentNumpadField);
+            if (idx >= 0 && idx < fieldOrder.length - 1) {
+                const nextField = fieldOrder[idx + 1];
+                const allowDot = (nextField === 'height' || nextField === 'weight');
+                openNumpad(nextField, fieldTitles[nextField], allowDot);
+            } else {
+                closeNumpad();
+            }
+        }
+
+        function updateBestPefHighlight(pefItems, bestPEF) {
+            const matchedLabels = [];
+            pefItems.forEach((item) => {
+                const rowEl = document.getElementById(`pef-row-${item.key}`);
+                const badgeEl = document.getElementById(`${item.key}-best-badge`);
+                const isBest = bestPEF > 0 && item.hasValue && item.value === bestPEF;
+
+                if (rowEl) {
+                    rowEl.classList.toggle('pef-best-row', isBest);
+                }
+                if (badgeEl) {
+                    badgeEl.innerText = isBest ? '★ 最佳值' : '';
+                }
+                if (isBest) {
+                    matchedLabels.push(`測量值 ${item.index}`);
+                }
+            });
+
+            const bestSourceEl = document.getElementById('pef-best-source');
+            if (bestSourceEl) {
+                bestSourceEl.innerText = matchedLabels.length > 0 ? matchedLabels.join('、') : '';
+            }
+        }
+
+        function recalculateAll() {
+            const gender = document.getElementById('patient-gender').value;
+            const birthYear = parseInt(document.getElementById('birth-year').value, 10);
+            const recordDateStr = document.getElementById('record-date').value;
+            const height = parseFloat(document.getElementById('height-val').value);
+            const weight = parseFloat(document.getElementById('weight-val').value);
+
+            let refYear = new Date().getFullYear();
+            if (recordDateStr) {
+                refYear = parseInt(recordDateStr.split(/[-/]/)[0], 10) || refYear;
+            }
+
+            let age = null;
+            if (!isNaN(birthYear)) {
+                age = Math.max(0, refYear - birthYear);
+            }
+
+            let predict = 0;
+            if (gender && age !== null && !isNaN(height) && height > 0) {
+                if (age >= 12) {
+                    if (gender === 'male') {
+                        predict = 3.89 * height - 2.95 * age + 43.59;
+                    } else {
+                        predict = 4.10 * height - 1.61 * age - 173.55;
+                    }
+                } else if (age >= 6) {
+                    const w = !isNaN(weight) ? weight : 0;
+                    if (gender === 'male') {
+                        predict = 9.35 * age + 2.03 * height + 0.81 * w - 130.5;
+                    } else {
+                        predict = 7.37 * age + 1.68 * height + 1.28 * w - 98.87;
+                    }
+                }
+            }
+
+            const predictEl = document.getElementById('pef-predict');
+            if (predict > 0) {
+                predictEl.innerText = predict.toFixed(1);
+            } else {
+                predictEl.innerText = '---';
+            }
+
+            const raw1 = document.getElementById('pef1-val').value.trim();
+            const raw2 = document.getElementById('pef2-val').value.trim();
+            const raw3 = document.getElementById('pef3-val').value.trim();
+
+            const pefItems = [
+                { key: 'pef1', index: 1, raw: raw1, hasValue: raw1 !== '' && !isNaN(parseFloat(raw1)), value: parseFloat(raw1) || 0 },
+                { key: 'pef2', index: 2, raw: raw2, hasValue: raw2 !== '' && !isNaN(parseFloat(raw2)), value: parseFloat(raw2) || 0 },
+                { key: 'pef3', index: 3, raw: raw3, hasValue: raw3 !== '' && !isNaN(parseFloat(raw3)), value: parseFloat(raw3) || 0 }
+            ];
+
+            const bestPEF = Math.max(pefItems[0].value, pefItems[1].value, pefItems[2].value);
+
+            document.getElementById('pef-best').innerText = bestPEF > 0 ? bestPEF : 0;
+            updateBestPefHighlight(pefItems, bestPEF);
+
+            const ratioCard = document.getElementById('pef-ratio-card');
+            const zoneLabel = document.getElementById('pef-zone-label');
+            ratioCard.classList.remove('zone-good', 'zone-mid', 'zone-low');
+
+            if (predict > 0 && bestPEF > 0) {
+                const ratio = (bestPEF / predict) * 100;
+                document.getElementById('pef-ratio').innerText = ratio.toFixed(1);
+
+                if (ratio >= 80) {
+                    ratioCard.classList.add('zone-good');
+                    zoneLabel.innerText = '● 綠燈區 (≥80%)';
+                } else if (ratio >= 50) {
+                    ratioCard.classList.add('zone-mid');
+                    zoneLabel.innerText = '▲ 黃燈區 (50~79%)';
+                } else {
+                    ratioCard.classList.add('zone-low');
+                    zoneLabel.innerText = '■ 紅燈區 (<50%)';
+                }
+            } else {
+                document.getElementById('pef-ratio').innerText = '0.0';
+                zoneLabel.innerText = '';
+            }
+        }
+
+        function newCase() {
+            closeNumpad();
+            setTodayDate();
+            document.getElementById('patient-name').value = '';
+            document.getElementById('patient-gender').value = '';
+            updateGenderButtonsUI('');
+            document.getElementById('birth-year').value = '';
+            const byDisplay = document.getElementById('birth-year-display');
+            byDisplay.innerText = '';
+            byDisplay.classList.add('is-placeholder');
+
+            ['height', 'weight', 'pef1', 'pef2', 'pef3'].forEach(f => {
+                document.getElementById(`${f}-val`).value = '';
+                document.getElementById(`${f}-display`).innerText = '';
+            });
+
+            actSelections = [null, null, null, null, null];
+            renderACTQuestions();
+            calculateACT();
+            recalculateAll();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            document.getElementById('patient-name').focus();
+            showToast('已建立空白新個案');
+        }
+
+        // 儲存新個案資料並回讀確認
+        function saveRecord() {
+            closeNumpad();
+            const rawDate = document.getElementById('record-date').value || '';
+            const date = formatDateSlash(rawDate);
+            const name = document.getElementById('patient-name').value.trim();
+
+            if (!name) {
+                showToast('請先填寫姓名再儲存');
+                const nameEl = document.getElementById('patient-name');
+                nameEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                nameEl.focus();
+                return;
+            }
+
+            const missingNums = getUnansweredQuestionNumbers();
+            if (missingNums.length > 0) {
+                jumpToFirstUnanswered(`尚缺第 ${missingNums.join('、')} 題未作答`);
+                return;
+            }
+
+            const record = {
+                id: `${date}_${name}`,
+                date: date,
+                name: name,
+                gender: document.getElementById('patient-gender').value,
+                birthYear: document.getElementById('birth-year').value,
+                height: document.getElementById('height-val').value,
+                weight: document.getElementById('weight-val').value,
+                pef1: document.getElementById('pef1-val').value,
+                pef2: document.getElementById('pef2-val').value,
+                pef3: document.getElementById('pef3-val').value,
+                pefBest: document.getElementById('pef-best').innerText,
+                pefPredict: document.getElementById('pef-predict').innerText,
+                pefRatio: document.getElementById('pef-ratio').innerText,
+                actSelections: [...actSelections],
+                actTotal: document.getElementById('act-total-score').innerText,
+                savedAt: new Date().toLocaleString('zh-TW', { hour12: false })
+            };
+
+            const list = getStoredRecords();
+            const existIdx = list.findIndex(item => item.id === record.id);
+            if (existIdx >= 0) {
+                list[existIdx] = record;
+            } else {
+                list.unshift(record);
+            }
+
+            const writeResult = persistRecords(list);
+            const verifiedList = getStoredRecords();
+            const verifiedSaved = verifiedList.some(item => item.id === record.id && item.name === name);
+
+            if (!verifiedSaved) {
+                showToast('儲存失敗');
+                return;
+            }
+
+            if (writeResult.persistent) {
+                showToast(`已儲存「${name}」（${date}）`);
+            } else {
+                showToast(`已儲存「${name}」（暫存）`);
+            }
+        }
+
+        function openHistory() {
+            closeNumpad();
+            const list = getStoredRecords();
+            const container = document.getElementById('history-list');
+
+            if (list.length === 0) {
+                container.innerHTML = '<div style="padding: 20px; text-align: center; color: var(--text-muted);">尚無歷史紀錄</div>';
+            } else {
+                let html = '';
+                list.forEach((item, idx) => {
+                    const gText = item.gender === 'male' ? '男' : (item.gender === 'female' ? '女' : '未填');
+                    const displayDate = formatDateSlash(item.date);
+                    const hasAllFive = Array.isArray(item.actSelections) && item.actSelections.length === 5 && item.actSelections.every(v => v !== null && v !== undefined);
+                    const actDisplay = hasAllFive ? `${item.actTotal} 分` : '未滿5題未計分';
+
+                    html += `<div class="history-item">
+                        <div class="history-info">
+                            <div style="font-weight:800; color:var(--text-primary);">日期：${displayDate} ｜ 姓名：${item.name}（${gText}）</div>
+                            <div style="margin-top:4px; color:var(--text-secondary);">PEF：${item.pefBest} L/min（${item.pefRatio}%）｜ ACT總分：${actDisplay}</div>
+                        </div>
+                        <div class="history-actions">
+                            <button type="button" class="mini-btn mini-load" onclick="loadRecord(${idx})">載入</button>
+                            <button type="button" class="mini-btn mini-del" onclick="deleteRecord(${idx})">刪除</button>
+                        </div>
+                    </div>`;
+                });
+                container.innerHTML = html;
+            }
+            document.getElementById('history-modal').classList.add('open');
+        }
+
+        function closeHistory() {
+            document.getElementById('history-modal').classList.remove('open');
+        }
+
+        function loadRecord(idx) {
+            const list = getStoredRecords();
+            const item = list[idx];
+            if (!item) return;
+
+            document.getElementById('record-date').value = toNativeDateInputVal(item.date || '');
+            syncDateDisplayUI();
+            document.getElementById('patient-name').value = item.name || '';
+            document.getElementById('patient-gender').value = item.gender || '';
+            updateGenderButtonsUI(item.gender || '');
+
+            const byDisplay = document.getElementById('birth-year-display');
+            if (item.birthYear) {
+                const y = parseInt(item.birthYear, 10);
+                const roc = y - 1911;
+                const rocLabel = roc > 0 ? `民國${roc}年` : `民前${1 - roc}年`;
+                document.getElementById('birth-year').value = y;
+                byDisplay.innerText = `${rocLabel} (${y})`;
+                byDisplay.classList.remove('is-placeholder');
+            } else {
+                document.getElementById('birth-year').value = '';
+                byDisplay.innerText = '';
+                byDisplay.classList.add('is-placeholder');
+            }
+
+            ['height', 'weight', 'pef1', 'pef2', 'pef3'].forEach(f => {
+                document.getElementById(`${f}-val`).value = item[f] || '';
+                document.getElementById(`${f}-display`).innerText = item[f] || '';
+            });
+
+            actSelections = Array.isArray(item.actSelections) ? [...item.actSelections] : [null, null, null, null, null];
+            while (actSelections.length < 5) actSelections.push(null);
+            renderACTQuestions();
+            calculateACT();
+            recalculateAll();
+            closeHistory();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            showToast(`已載入「${item.name}」的紀錄`);
+        }
+
+        function deleteRecord(idx) {
+            const list = getStoredRecords();
+            list.splice(idx, 1);
+            persistRecords(list);
+            openHistory();
+            showToast('已刪除該筆紀錄');
+        }
+
+        function captureScreenshot() {
+            closeNumpad();
+            const target = document.getElementById('capture-area');
+            const name = document.getElementById('patient-name').value.trim() || '個案';
+            const date = formatDateSlash(document.getElementById('record-date').value) || '紀錄';
+
+            showToast('正在產生截圖...');
+            html2canvas(target, {
+                scale: 2,
+                backgroundColor: '#FFFFFF',
+                useCORS: true
+            }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = `氣喘紀錄表_${date}_${name}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                showToast('截圖已下載');
+            }).catch(() => {
+                showToast('截圖失敗');
+            });
+        }
+
+        function openSettingsModal() {
+            closeNumpad();
+            document.getElementById('settings-modal').classList.add('open');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.remove('open');
+        }
+
+        function openGuideModal() {
+            closeNumpad();
+            document.getElementById('guide-modal').classList.add('open');
+        }
+
+        function closeGuideModal() {
+            document.getElementById('guide-modal').classList.remove('open');
+        }
+
+        function openChartModal() {
+            closeNumpad();
+            const list = getStoredRecords();
+            const selectEl = document.getElementById('chart-patient-select');
+            const currentName = document.getElementById('patient-name').value.trim();
+
+            const names = Array.from(new Set(list.map(r => r.name).filter(Boolean)));
+            if (currentName && !names.includes(currentName)) {
+                names.unshift(currentName);
+            }
+
+            if (names.length === 0) {
+                selectEl.innerHTML = '<option value="">尚無紀錄資料</option>';
+            } else {
+                selectEl.innerHTML = names.map(n => `<option value="${n}" ${n === currentName ? 'selected' : ''}>${n}</option>`).join('');
+            }
+
+            renderTrendChart();
+            document.getElementById('chart-modal').classList.add('open');
+        }
+
+        function closeChartModal() {
+            document.getElementById('chart-modal').classList.remove('open');
+        }
+
+        function buildSingleLineChartSVG(records, values, opts) {
+            const count = records.length;
+            const stepX = 86;
+            const padLeft = 52;
+            const padRight = 34;
+            const padTop = 28;
+            const padBottom = 36;
+            const chartHeight = 180;
+            const plotH = chartHeight - padTop - padBottom;
+            const chartWidth = Math.max(330, padLeft + padRight + Math.max(1, count - 1) * stepX);
+
+            const minVal = opts.minVal;
+            const maxVal = opts.maxVal;
+            const span = Math.max(1, maxVal - minVal);
+
+            const yAxisColor = opts.axisColor || '#1E293B';
+            const yLabelColor = opts.axisLabelColor || '#060E1C';
+            const gridColor = opts.gridColor || '#94A3B8';
+
+            const getX = (i) => count === 1 ? (padLeft + chartWidth - padRight) / 2 : padLeft + i * stepX;
+            const getY = (v) => {
+                const clamped = Math.min(maxVal, Math.max(minVal, v));
+                return padTop + plotH - ((clamped - minVal) / span) * plotH;
+            };
+
+            let svg = `<svg width="${chartWidth}" height="${chartHeight}" viewBox="0 0 ${chartWidth} ${chartHeight}" style="display:block; font-family: inherit; font-weight: 800;">`;
+
+            svg += `<rect x="0" y="${padTop - 8}" width="${padLeft - 2}" height="${plotH + 16}" rx="4" fill="${opts.axisBg || '#DCEBFA'}" opacity="0.85" />`;
+
+            const ticks = opts.ticks || 4;
+            let lastTickLabelY = -999;
+            for (let g = 0; g <= ticks; g++) {
+                const y = padTop + (plotH * g) / ticks;
+                const tickVal = Math.round(maxVal - (span * g) / ticks);
+                svg += `<line x1="${padLeft}" y1="${y}" x2="${chartWidth - padRight}" y2="${y}" stroke="${gridColor}" stroke-width="1" stroke-dasharray="3,3" />`;
+                svg += `<line x1="${padLeft - 4}" y1="${y}" x2="${padLeft}" y2="${y}" stroke="${yAxisColor}" stroke-width="1.8" />`;
+
+                const labelY = y + 4;
+                if (Math.abs(labelY - lastTickLabelY) >= 13) {
+                    svg += `<text x="${padLeft - 8}" y="${labelY}" text-anchor="end" font-size="11.5" fill="${yLabelColor}" paint-order="stroke" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round">${tickVal}${opts.axisUnit || ''}</text>`;
+                    lastTickLabelY = labelY;
+                }
+            }
+
+            svg += `<line x1="${padLeft}" y1="${padTop - 4}" x2="${padLeft}" y2="${chartHeight - padBottom}" stroke="${yAxisColor}" stroke-width="2" />`;
+            svg += `<line x1="${padLeft}" y1="${chartHeight - padBottom}" x2="${chartWidth - padRight}" y2="${chartHeight - padBottom}" stroke="${yAxisColor}" stroke-width="1.8" />`;
+
+            if (count > 1) {
+                const pts = records.map((_, i) => `${getX(i)},${getY(values[i])}`).join(' ');
+                svg += `<polyline fill="none" stroke="${opts.color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${pts}" />`;
+            }
+
+            records.forEach((r, i) => {
+                const x = getX(i);
+                const val = values[i];
+                const y = getY(val);
+                const slashDate = formatDateSlash(r.date || '');
+                const shortDate = slashDate.slice(5) || slashDate;
+
+                const prevY = i > 0 ? getY(values[i - 1]) : null;
+                const nextY = i < count - 1 ? getY(values[i + 1]) : null;
+
+                let placeBelow = false;
+                if (y < padTop + 16) {
+                    placeBelow = true;
+                } else if (prevY !== null && nextY !== null && y < prevY - 4 && y < nextY - 4) {
+                    placeBelow = false;
+                } else if (nextY !== null && y > nextY + 6 && y < padTop + 34) {
+                    placeBelow = true;
+                } else if (y > chartHeight - padBottom - 16) {
+                    placeBelow = false;
+                }
+
+                const labelY = placeBelow ? Math.min(chartHeight - padBottom - 5, y + 17) : Math.max(padTop + 4, y - 9);
+                const isFirstPoint = (i === 0 && count > 1);
+                const valTextX = isFirstPoint ? x + 8 : x;
+                const valTextAnchor = isFirstPoint ? 'start' : 'middle';
+
+                svg += `<text x="${x}" y="${chartHeight - 11}" text-anchor="middle" font-size="11.5" fill="#060E1C" paint-order="stroke" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round">${shortDate}</text>`;
+                svg += `<circle cx="${x}" cy="${y}" r="5.5" fill="${opts.color}" stroke="#FFFFFF" stroke-width="2" />`;
+                svg += `<text x="${valTextX}" y="${labelY}" text-anchor="${valTextAnchor}" font-size="12" fill="${opts.color}" paint-order="stroke" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round">${val}${opts.unit || ''}</text>`;
+            });
+
+            svg += `</svg>`;
+            return svg;
+        }
+
+        function renderTrendChart() {
+            const container = document.getElementById('chart-container');
+            const selectedName = document.getElementById('chart-patient-select').value;
+            const list = getStoredRecords();
+
+            if (!selectedName) {
+                container.innerHTML = '<div style="padding: 24px 12px; color: var(--text-muted); text-align: center;">尚無紀錄資料</div>';
+                return;
+            }
+
+            const records = list
+                .filter(r => r.name === selectedName)
+                .sort((a, b) => formatDateSlash(a.date || '').localeCompare(formatDateSlash(b.date || '')));
+
+            if (records.length === 0) {
+                container.innerHTML = `<div style="padding: 24px 12px; color: var(--text-muted); text-align: center;">「${selectedName}」尚無紀錄</div>`;
+                return;
+            }
+
+            const pefVals = records.map(r => parseFloat(r.pefBest) || 0);
+            const ratioVals = records.map(r => parseFloat(r.pefRatio) || 0);
+            const actVals = records.map(r => parseFloat(r.actTotal) || 0);
+
+            const maxPEF = Math.max(600, ...pefVals.map(v => Math.ceil(v / 100) * 100));
+            const maxPct = Math.max(120, ...ratioVals.map(v => Math.ceil(v / 20) * 20));
+
+            const latestPef = pefVals[pefVals.length - 1];
+            const latestRatio = ratioVals[ratioVals.length - 1];
+            const latestAct = actVals[actVals.length - 1];
+
+            const chart1Svg = buildSingleLineChartSVG(records, pefVals, {
+                minVal: 0,
+                maxVal: maxPEF,
+                ticks: 6,
+                color: '#015386',
+                axisColor: '#015386',
+                axisLabelColor: '#060E1C',
+                axisBg: '#C8E0F7',
+                unit: ''
+            });
+
+            const chart2Svg = buildSingleLineChartSVG(records, ratioVals, {
+                minVal: 0,
+                maxVal: maxPct,
+                ticks: 6,
+                color: '#B44308',
+                axisColor: '#B44308',
+                axisLabelColor: '#060E1C',
+                axisBg: '#FEF3C7',
+                unit: '%'
+            });
+
+            const chart3Svg = buildSingleLineChartSVG(records, actVals, {
+                minVal: 0,
+                maxVal: 25,
+                ticks: 5,
+                color: '#047857',
+                axisColor: '#047857',
+                axisLabelColor: '#060E1C',
+                axisBg: '#D1FAE5',
+                unit: '分'
+            });
+
+            container.innerHTML = `
+                <div class="single-chart-card">
+                    <div class="single-chart-head">
+                        <span style="color:#015386;">1. PEF 最佳值趨勢 (L/min)</span>
+                        <span class="single-chart-meta">最新：${latestPef} L/min</span>
+                    </div>
+                    <div class="chart-scroll-wrap">${chart1Svg}</div>
+                </div>
+
+                <div class="single-chart-card">
+                    <div class="single-chart-head">
+                        <span style="color:#B44308;">2. PEF 比值趨勢 (%)</span>
+                        <span class="single-chart-meta">最新：${latestRatio}%</span>
+                    </div>
+                    <div class="chart-scroll-wrap">${chart2Svg}</div>
+                </div>
+
+                <div class="single-chart-card">
+                    <div class="single-chart-head">
+                        <span style="color:#047857;">3. ACT 總分趨勢 (分)</span>
+                        <span class="single-chart-meta">最新：${latestAct} 分</span>
+                    </div>
+                    <div class="chart-scroll-wrap">${chart3Svg}</div>
+                </div>
+            `;
+        }
+
+        async function downloadTrendChart() {
+            const selectedName = document.getElementById('chart-patient-select').value;
+            if (!selectedName) {
+                showToast('請先選擇有紀錄的個案');
+                return;
+            }
+
+            const exportArea = document.getElementById('chart-export-area');
+            const exportHeader = document.getElementById('chart-export-header');
+            const exportTitle = document.getElementById('chart-export-title');
+            const exportDate = document.getElementById('chart-export-date');
+            const scrollWraps = exportArea.querySelectorAll('.chart-scroll-wrap');
+
+            let maxSvgWidth = 360;
+            scrollWraps.forEach(wrap => {
+                const svgEl = wrap.querySelector('svg');
+                if (svgEl) {
+                    const w = parseInt(svgEl.getAttribute('width'), 10) || svgEl.scrollWidth;
+                    if (w > maxSvgWidth) maxSvgWidth = w;
+                }
+            });
+
+            const targetWidth = Math.max(exportArea.offsetWidth, maxSvgWidth + 28);
+            const todayStr = formatDateSlash(new Date().toISOString().slice(0, 10));
+
+            exportTitle.innerText = `${selectedName} — 氣喘追蹤趨勢折線圖`;
+            exportDate.innerText = `匯出日期：${todayStr}`;
+            exportHeader.style.display = 'flex';
+
+            const prevAreaWidth = exportArea.style.width;
+            const prevAreaPadding = exportArea.style.padding;
+            exportArea.style.width = `${targetWidth}px`;
+            exportArea.style.padding = '12px';
+
+            const prevWrapStyles = [];
+            scrollWraps.forEach(wrap => {
+                prevWrapStyles.push(wrap.style.overflowX);
+                wrap.style.overflowX = 'visible';
+            });
+
+            showToast('正在產生折線圖圖片...');
+
+            try {
+                const canvas = await html2canvas(exportArea, {
+                    scale: 2,
+                    backgroundColor: '#FFFFFF',
+                    useCORS: true,
+                    width: targetWidth,
+                    windowWidth: targetWidth + 40
+                });
+
+                const fileName = `氣喘折線圖_${selectedName}_${todayStr.replace(/\//g, '')}.png`;
+                const dataUrl = canvas.toDataURL('image/png');
+
+                const link = document.createElement('a');
+                link.download = fileName;
+                link.href = dataUrl;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                showToast('折線圖已下載');
+            } catch (err) {
+                showToast('下載失敗');
+            } finally {
+                exportHeader.style.display = 'none';
+                exportArea.style.width = prevAreaWidth;
+                exportArea.style.padding = prevAreaPadding;
+                scrollWraps.forEach((wrap, idx) => {
+                    wrap.style.overflowX = prevWrapStyles[idx];
+                });
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.style.display = 'block';
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.style.display = 'none';
+            }, 2400);
+        }
+    </script>
+</body>
+</html>
